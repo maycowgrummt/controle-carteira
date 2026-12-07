@@ -28,3 +28,10 @@ Se aparecer "Sem permissão para esta ação" logo depois de uma atualização, 
 Para bloquear alguém, desmarque **Ativo** na lista de usuários: a pessoa perde o acesso na hora.
 
 A `apiKey` que aparece em `js/config.js` pode ficar pública: ela só identifica o projeto. Quem protege os dados são as regras do passo 2.
+
+## 5. Onde ficam os dados da carteira
+- `carteira/atual`: qual versão vale, quem carregou, quando, nomes das planilhas e a lista de clientes com agenda.
+- `cargas/{versão}/blocos/{n}`: as linhas da planilha de pedidos (só as colunas que o painel usa), em blocos de até ~450 KB.
+- Ao carregar planilhas novas, o app grava a versão nova, troca o ponteiro em `carteira/atual` e apaga a versão antiga. Quem estiver com o site aberto recebe a carteira nova na hora.
+- **Excluir dados** apaga a carteira para todos (só Administrador e Carteira).
+- As regras de negócio (agotado, paletizados, agendamento etc.) são calculadas no navegador a partir desses dados.

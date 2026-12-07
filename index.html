@@ -77,6 +77,7 @@
         <span class="topo-sub">Pedidos abertos · PeopleSoft × Körber</span>
       </div>
     </div>
+    <div class="info-carga" id="infoCarga" title="Versão da carteira que todos estão vendo"></div>
     <div class="arquivos">
       <label class="arq" title="Carregar a planilha Pedidos_Abertos_LOG">
         <input type="file" id="filePedidos" accept=".xlsx,.xlsm,.xls">
@@ -104,16 +105,24 @@
 
   <main>
     <div id="drop" class="drop">
-      <i data-lucide="file-spreadsheet"></i>
-      <h2>Carregar planilhas</h2>
-      <p>Selecione a <b>Pedidos_Abertos_LOG</b> e a <b>Clientes com agenda</b>.<br>
-      Dá para escolher as duas de uma vez, segurando <b>Ctrl</b> ao clicar nos arquivos.</p>
-      <label class="btn primary lg">
-        <input type="file" id="fileAmbos" accept=".xlsx,.xlsm,.xls" multiple hidden>
-        <i data-lucide="folder-open"></i>Selecionar planilhas
-      </label>
-      <p class="muted pequeno">O app identifica cada arquivo pelas colunas. Nada sai do seu computador.</p>
-      <p class="drop-status" id="dropStatus"></p>
+      <div id="dropCarregando" class="carregando-mini">Carregando a carteira…</div>
+      <div id="dropCarregar" hidden>
+        <i data-lucide="file-spreadsheet"></i>
+        <h2>Carregar planilhas</h2>
+        <p>Selecione a <b>Pedidos_Abertos_LOG</b> e a <b>Clientes com agenda</b>.<br>
+        Dá para escolher as duas de uma vez, segurando <b>Ctrl</b> ao clicar nos arquivos.</p>
+        <label class="btn primary lg">
+          <input type="file" id="fileAmbos" accept=".xlsx,.xlsm,.xls" multiple hidden>
+          <i data-lucide="folder-open"></i>Selecionar planilhas
+        </label>
+        <p class="muted pequeno">O app identifica cada arquivo pelas colunas. Ao carregar, a carteira fica disponível para todos os usuários.</p>
+        <p class="drop-status" id="dropStatus"></p>
+      </div>
+      <div id="dropConsulta" hidden>
+        <i data-lucide="hourglass"></i>
+        <h2>Nenhuma carteira carregada ainda</h2>
+        <p>Assim que o setor responsável carregar as planilhas do dia, elas aparecem aqui automaticamente.</p>
+      </div>
     </div>
 
     <div id="app" hidden>
@@ -165,6 +174,7 @@
   </footer>
 </div>
 
+<div id="ocupado" class="ocupado" hidden><div class="ocupado-box"><span class="giro"></span><span id="ocupadoTexto"></span></div></div>
 <div id="modalRoot"></div>
 <div id="toast"></div>
 

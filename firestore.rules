@@ -10,6 +10,7 @@ service cloud.firestore {
     function ativo() { return signedIn() && exists(perfilPath()) && meuPerfil().ativo == true; }
     function isAdmin() { return ativo() && meuPerfil().perfil == 'admin'; }
     function perfilValido(p) { return p in ['admin', 'carteira', 'consulta']; }
+    function podeAtualizar() { return ativo() && meuPerfil().perfil in ['admin', 'carteira']; }
 
     // Marca que o primeiro administrador já foi criado
     match /config/setup {
@@ -32,6 +33,21 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Todo o resto fica fechado (a carteira entra na etapa 4)
+    // Carteira atual: qual versão vale, quem enviou, quando e a agenda de clientes.
+    // Todos os usuários ativos leem; só Administrador e Carteira atualizam ou excluem.
+    match /carteira/{d} {
+      allow read: if ativo();
+      allow write: if podeAtualizar();
+    }
+
+    // Linhas da planilha em blocos, por versão (cargas/{versao}/blocos/{i}).
+    // Blocos não são alterados: cada carga nova cria outra versão e a antiga é apagada.
+    match /cargas/{versao}/blocos/{b} {
+      allow read: if ativo();
+      allow create, delete: if podeAtualizar();
+      allow update: if false;
+    }
+
+    // Todo o resto fica fechado
   }
 }
