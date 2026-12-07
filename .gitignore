@@ -3,6 +3,7 @@
 *.xlsm
 *.xls
 *.csv
+planilhas/
 
 # Chaves de conta de serviço do Firebase
 *-firebase-adminsdk-*.json

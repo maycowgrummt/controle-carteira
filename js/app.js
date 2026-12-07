@@ -1,11 +1,11 @@
-/* Controle de Carteira — Pedidos Abertos
- * Lê a planilha Pedidos_Abertos_LOG (aba Consulta1) e a planilha "Clientes com agenda",
- * aplica as regras da gestão e mostra um painel por status.
+/* Controle de Carteira: painel de pedidos abertos.
+ * Lê a Pedidos_Abertos_LOG (aba Consulta1) e a "Clientes com agenda", aplica as regras
+ * da gestora e monta o painel. A gravação no Firebase fica em js/nuvem.js.
  */
 
 // ===================== REGRAS DE NEGÓCIO =====================
-// Ordem = prioridade. A linha recebe o primeiro status que se aplica;
-// todos os que se aplicam aparecem como "tags".
+// A ordem abaixo é a prioridade: a linha fica com o primeiro status que se aplica
+// e os outros aparecem como etiquetas ao lado.
 const STATUS = {
   AGNP:  { nome: 'Agotado · não aceita parcial', cor: 'var(--st-agnp)', icone: 'octagon-x',
            desc: 'Pedido de cliente que NÃO aceita parcial com pelo menos 1 linha agotada. Todas as linhas do pedido ficam travadas.' },
@@ -24,23 +24,23 @@ const STATUS = {
 };
 const ORDEM = Object.keys(STATUS);
 
-// Clientes paletizados (busca pelo nome — pega todas as filiais/códigos)
+// Clientes paletizados. A busca é pelo nome para pegar todas as filiais e códigos.
 const PALETIZADOS = [
   /SONDA SUPERMERCADOS/, /\bIRMAOS BOA\b/, /CIA\.? BEAL/, /\bCONDOR\b/,
   /\bSDB\b/, /MUFFATO/, /ANGELONI/, /\bKOCH\b/,
 ];
 
-// Volume com densidade < 1 kg/m³ é impossível → cadastro de volume errado.
+// Menos de 1 kg por m³ não existe na prática: indica volume cadastrado errado no produto.
 const DENSIDADE_MIN = 1;
 
 // ===================== ESTADO =====================
-let LINHAS = [];          // linhas tratadas
-let AGENDA = null;        // Map Cliente -> {nf, obs}
+let LINHAS = [];          // linhas já com status e etiquetas
+let AGENDA = null;        // Map: código do cliente -> {nf, obs, nome}
 let PEDIDOS_RAW = null;
 let NOME_PED = '', NOME_AG = '';
 let FILTRADAS = [];
 let tabAtual = 'resumo';
-const abertos = new Set(); // pedidos expandidos
+const abertos = new Set(); // pedidos abertos na tabela (linhas visíveis)
 let ordenacao = { col: 'diasAtraso', dir: -1 };
 
 // ===================== UTIL =====================
@@ -62,7 +62,8 @@ const fdata = d => d ? d.toLocaleDateString('pt-BR') : '';
 const pill = k => `<span class="et" style="--c:${STATUS[k].cor}">${STATUS[k].nome}</span>`;
 const tag = k => `<span class="tag" style="--c:${STATUS[k].cor}">${STATUS[k].nome}</span>`;
 
-// ===================== ÍCONES E TEMA (padrão Darnel) =====================
+// ===================== ÍCONES E TEMA CLARO/ESCURO =====================
+// Os ícones Lucide são desenhados sempre que aparece um <i data-lucide> novo na página.
 const icone = (nome, extra = '') => `<i data-lucide="${nome}" ${extra}></i>`;
 (function iniciarIcones() {
   if (!window.lucide) return;
@@ -121,8 +122,9 @@ async function carregarArquivo(file) {
   throw new Error(`"${file.name}" não parece nenhuma das planilhas esperadas.`);
 }
 
-// Só Administrador e Carteira carregam planilhas. Depois de ler, envia a carteira para o Firebase
-// e todos os usuários passam a ver a mesma versão.
+// Só os perfis Administrador e Carteira carregam planilhas. Depois de ler os arquivos,
+// envia a carteira para o Firebase e todos os usuários passam a ver a mesma versão.
+// Se o envio falhar, a tela volta para a carteira que estava antes.
 async function receberArquivos(files) {
   const st = $('#dropStatus');
   if (!files.length) return;
@@ -140,7 +142,7 @@ async function receberArquivos(files) {
     toast('Carteira atualizada para todos os usuários');
   } catch (e) {
     console.error(e);
-    ({ PEDIDOS_RAW, AGENDA, NOME_PED, NOME_AG } = antes);  // volta ao que estava
+    ({ PEDIDOS_RAW, AGENDA, NOME_PED, NOME_AG } = antes);
     mostrarInfoCarga();
     toast('Não foi possível enviar a carteira: ' + authMsg(e), true);
   } finally { ocupado(false); }
@@ -151,7 +153,7 @@ function processar() {
   const agenda = AGENDA || new Map();
   LINHAS = PEDIDOS_RAW.filter(r => r.Pedido).map(r => {
     const dispo = num(r.Qtde_Status_DISPO), back = num(r.Backorder);
-    const saldo = dispo - back;                       // mesma conta da coluna "qtd"
+    const saldo = dispo - back;                       // mesma conta da coluna "qtd" da planilha
     const vol = num(r.VolumeTotal), peso = num(r.PesoTotal);
     const qPed = num(r.QuantidadePedido);
     const cita = toDate(r.SituacaoCita);
@@ -182,7 +184,8 @@ function processar() {
     };
   });
 
-  // Regra 1: pedido que não aceita parcial e tem alguma linha agotada → todas as linhas
+  // Regra da gestora: se o cliente não aceita parcial e uma linha está agotada,
+  // o pedido inteiro fica travado e todas as linhas entram no status AGNP.
   const pedTravado = new Set(LINHAS.filter(l => !l.parcial && l.agotado).map(l => l.pedido));
 
   for (const l of LINHAS) {
@@ -224,7 +227,7 @@ function montarFiltros() {
     ORDEM.map(k => `<option value="${k}">${STATUS[k].nome}</option>`).join('');
   g.value = atual;
 }
-// calendário só oferece datas que existem nos dados do campo escolhido
+// O calendário só deixa escolher datas entre a menor e a maior do campo escolhido.
 function limitesPeriodo() {
   const dias = LINHAS.map(l => diaISO(l[$('#fDataCampo').value])).filter(Boolean).sort();
   ['#fDataDe', '#fDataAte'].forEach(s => { $(s).min = dias[0] || ''; $(s).max = dias[dias.length - 1] || ''; });
@@ -232,7 +235,7 @@ function limitesPeriodo() {
 function aplicarFiltros() {
   const u = $('#fUnidade').value, c = $('#fCanal').value, e = $('#fEstado').value,
         w = $('#fWms').value, g = $('#fGestao').value, b = norm($('#fBusca').value);
-  // período: compara só o dia (AAAA-MM-DD), sem hora
+  // O período compara só o dia (AAAA-MM-DD) e ignora a hora.
   const campo = $('#fDataCampo').value, de = $('#fDataDe').value, ate = $('#fDataAte').value;
   const noPeriodo = l => {
     if (!de && !ate) return true;
@@ -274,7 +277,7 @@ function agruparPedidos(linhas) {
 }
 
 // ===================== RENDER =====================
-// manterRolagem: ao abrir/fechar um pedido ou ordenar, a tabela fica onde estava
+// manterRolagem: ao abrir ou fechar um pedido, ou ao ordenar, a tabela não volta para o topo.
 function render(manterRolagem = false) {
   const sel = `#tab-${tabAtual} .rolagem`;
   const antes = manterRolagem && document.querySelector(sel);
@@ -287,8 +290,8 @@ function render(manterRolagem = false) {
   ajustarAltura();
 }
 
-// A tabela de pedidos tem rolagem própria. A altura é calculada pela tela real para que,
-// mesmo com a página rolada até o fim, o cabeçalho da tabela nunca passe por baixo da barra do topo.
+// A tabela de pedidos rola por dentro. A altura sai do tamanho da janela, assim o cabeçalho
+// da tabela não fica escondido atrás da barra do topo mesmo com a página rolada até o fim.
 function ajustarAltura() {
   const w = document.querySelector(`#tab-${tabAtual} .rolagem`);
   if (!w) return;
@@ -303,7 +306,7 @@ function renderKpis() {
   const pub = FILTRADAS.filter(l => l.wms === 'Publicado');
   const cont = k => peds.filter(p => p.tags.has(k)).length;
   const valor = FILTRADAS.reduce((s, l) => s + l.valorPend, 0);
-  // [rótulo, valor, subtítulo, ícone, cor, status (clique filtra)]
+  // [rótulo, valor, subtítulo, ícone, cor, status]. Os cartões com status filtram ao clicar.
   const k = [
     ['Pedidos abertos', fmt(peds.length), `${fmt(FILTRADAS.length)} linhas`, 'clipboard-list', 'var(--marca)'],
     ['Valor pendente', brlCurto(valor), brl(valor), 'banknote', 'var(--st-agok)'],
@@ -335,7 +338,7 @@ function renderResumo() {
       <div><b>${fmt(ls.reduce((s, l) => s + volConta(l), 0), 1)}</b>m³</div></div></div>`;
   }).join('');
 
-  // Status gestão × Status WMS (pedidos)
+  // Tabela de pedidos por status de gestão × status WMS
   const wmsList = [...new Set(FILTRADAS.map(l => l.wms))].sort();
   const linhasTab = ORDEM.map(k => {
     const ls = FILTRADAS.filter(l => l.status === k);
@@ -488,131 +491,6 @@ function exportar() {
   XLSX.writeFile(wb, `carteira_filtrada_${d.toISOString().slice(0, 10)}.xlsx`);
 }
 
-// ===================== NUVEM (Firebase) =====================
-// carteira/atual            -> quem enviou, quando, nomes dos arquivos, agenda e qual versão vale
-// cargas/{versao}/blocos/{i} -> as linhas da planilha em blocos (JSON), só as colunas que o painel usa
-// Troca segura: grava os blocos novos, aponta carteira/atual para a versão nova e só então apaga a antiga.
-const CAMPOS_NUVEM = ['Pedido', 'LinhaPedido', 'UnidadeNegocio', 'Cliente', 'Nome', 'SHIP_PARTIAL_FLAG', 'Canal',
-  'Representante', 'Estado', 'Cidade', 'Frete', 'DataPedido', 'DataEntrega', 'StatusEntrega_Transit', 'StatusEntrega',
-  'DiasAtraso_Transit', 'Produto', 'UnidadeMedida', 'QuantidadePedido', 'QuantidadeEnviada', 'Backorder',
-  'Qtde_Status_DISPO', 'PrecoTotal', 'VolumeTotal', 'PesoTotal', 'RetencaoPedido', 'RetencaoLinha', 'StatusPS',
-  'StatusWMS', 'SituacaoCita', 'Calendarização'];
-const MAX_BLOCO = 400000;          // caracteres por bloco (limite do Firestore é ~1 MB por documento)
-let VERSAO = null;                 // versão que está na tela
-let INFO_CARGA = null;             // dados do documento carteira/atual
-let unsubCarteira = null;
-
-const dataTexto = v => v instanceof Date ? `${diaISO(v)}T${v.toTimeString().slice(0, 8)}` : v;
-
-function ocupado(on, texto = '') {
-  $('#ocupado').hidden = !on;
-  $('#ocupadoTexto').textContent = texto;
-}
-
-async function enviarNuvem() {
-  ocupado(true, 'Enviando a carteira para o Firebase…');
-  // monta os blocos
-  const blocos = []; let atual = [], tam = 0;
-  for (const r of PEDIDOS_RAW) {
-    if (!r.Pedido) continue;
-    const linha = CAMPOS_NUVEM.map(c => dataTexto(r[c] ?? null));
-    const t = JSON.stringify(linha).length + 1;
-    if (tam + t > MAX_BLOCO && atual.length) { blocos.push(atual); atual = []; tam = 0; }
-    atual.push(linha); tam += t;
-  }
-  if (atual.length) blocos.push(atual);
-
-  const versao = Date.now().toString(36);
-  const anterior = INFO_CARGA?.versao;
-  for (let i = 0; i < blocos.length; i++) {
-    ocupado(true, `Enviando a carteira para o Firebase… bloco ${i + 1} de ${blocos.length}`);
-    await setDoc(doc(db, 'cargas', versao, 'blocos', String(i).padStart(3, '0')), { i, dados: JSON.stringify(blocos[i]) });
-  }
-  VERSAO = versao;   // quem enviou já tem os dados: não precisa baixar de novo
-  await setDoc(doc(db, 'carteira', 'atual'), {
-    versao, nBlocos: blocos.length, campos: CAMPOS_NUVEM,
-    linhas: blocos.reduce((s, b) => s + b.length, 0),
-    nomePedidos: NOME_PED || '', nomeAgenda: NOME_AG || '',
-    agenda: JSON.stringify(AGENDA ? [...AGENDA] : []),
-    por: SESSAO.perfil.nome, porUid: SESSAO.perfil.uid, em: serverTimestamp(),
-  });
-  if (anterior && anterior !== versao) apagarVersao(anterior).catch(e => console.warn('limpeza', e));
-}
-
-async function apagarVersao(v) {
-  const snap = await getDocs(collection(db, 'cargas', v, 'blocos'));
-  await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
-}
-
-// todos os usuários ficam ouvindo carteira/atual: quando alguém carrega planilhas novas, a tela atualiza sozinha
-function ouvirNuvem() {
-  unsubCarteira?.();
-  telaVazia('carregando');
-  unsubCarteira = onSnapshot(doc(db, 'carteira', 'atual'), async snap => {
-    if (!snap.exists()) { INFO_CARGA = null; VERSAO = null; limparTela(); telaVazia(); return; }
-    INFO_CARGA = snap.data({ serverTimestamps: 'estimate' });
-    mostrarInfoCarga();
-    if (INFO_CARGA.versao === VERSAO) return;
-    try {
-      const v = INFO_CARGA.versao;
-      if (!PEDIDOS_RAW) telaVazia('carregando');
-      const blocos = await getDocs(collection(db, 'cargas', v, 'blocos'));
-      if (blocos.size < INFO_CARGA.nBlocos) return;   // versão ainda chegando
-      const campos = INFO_CARGA.campos || CAMPOS_NUVEM;
-      const linhas = blocos.docs.map(d => d.data()).sort((a, b) => a.i - b.i).flatMap(b => JSON.parse(b.dados));
-      PEDIDOS_RAW = linhas.map(a => Object.fromEntries(campos.map((c, i) => [c, a[i]])));
-      AGENDA = new Map(JSON.parse(INFO_CARGA.agenda || '[]'));
-      NOME_PED = INFO_CARGA.nomePedidos; NOME_AG = INFO_CARGA.nomeAgenda;
-      VERSAO = v;
-      const novaDeOutro = VERSAO && INFO_CARGA.porUid !== SESSAO.perfil?.uid && LINHAS.length;
-      processar();
-      if (novaDeOutro) toast(`Carteira atualizada por ${INFO_CARGA.por}`);
-    } catch (e) { console.error(e); toast('Erro ao baixar a carteira: ' + authMsg(e), true); telaVazia(); }
-  }, err => { console.error(err); toast('Sem acesso à carteira: ' + authMsg(err), true); telaVazia(); });
-}
-
-function mostrarInfoCarga() {
-  const i = INFO_CARGA;
-  $('#lblPedidos').textContent = NOME_PED || i?.nomePedidos || 'Nenhum arquivo';
-  $('#lblAgenda').textContent = NOME_AG || i?.nomeAgenda || 'Nenhum arquivo';
-  const em = i?.em?.toDate ? i.em.toDate() : null;
-  $('#infoCarga').innerHTML = i
-    ? `${icone('cloud-check')}Carteira de <b>${em ? em.toLocaleDateString('pt-BR') + ' ' + em.toTimeString().slice(0, 5) : '…'}</b> · por ${esc(i.por)}`
-    : '';
-}
-
-// tela sem carteira: quem pode carregar vê o botão; consulta vê um aviso
-function telaVazia(modo = 'vazio') {
-  const pode = podeAtualizar();
-  $('#app').hidden = true; $('#drop').hidden = false;
-  $('#dropCarregando').hidden = modo !== 'carregando';
-  $('#dropCarregar').hidden = modo === 'carregando' || !pode;
-  $('#dropConsulta').hidden = modo === 'carregando' || pode;
-  $('#btnExport').disabled = true; $('#btnExcluir').disabled = true;
-}
-
-function limparTela() {
-  LINHAS = []; FILTRADAS = []; AGENDA = null; PEDIDOS_RAW = null; NOME_PED = ''; NOME_AG = '';
-  abertos.clear();
-  ['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fBusca', '#fDataDe', '#fDataAte'].forEach(s => $(s).value = '');
-  $('#dropStatus').textContent = '';
-  mostrarInfoCarga();
-  trocarAba('resumo');
-}
-
-async function excluirDados() {
-  if (!podeAtualizar()) return;
-  if (!confirm('Excluir a carteira carregada?\n\nOs dados serão apagados do Firebase para TODOS os usuários. Depois você pode carregar as planilhas novamente.')) return;
-  try {
-    ocupado(true, 'Excluindo a carteira…');
-    const v = INFO_CARGA?.versao;
-    await deleteDoc(doc(db, 'carteira', 'atual'));
-    if (v) await apagarVersao(v);
-    toast('Carteira excluída');
-  } catch (e) { toast('Não foi possível excluir: ' + authMsg(e), true); }
-  finally { ocupado(false); }
-}
-
 // ===================== EVENTOS =====================
 $('#filePedidos').onchange = e => receberArquivos([...e.target.files]).finally(() => e.target.value = '');
 $('#fileAgenda').onchange = e => receberArquivos([...e.target.files]).finally(() => e.target.value = '');
@@ -633,10 +511,10 @@ const drop = $('#drop');
 ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 document.addEventListener('drop', e => { if (SESSAO.perfil) receberArquivos([...e.dataTransfer.files]); });
 
-// chamado pelo js/auth.js depois do login
+// O js/auth.js chama esta função depois do login.
 function iniciarApp() {
   const pode = podeAtualizar();
-  $('.arquivos').hidden = !pode;          // consulta não carrega planilhas
+  $('.arquivos').hidden = !pode;          // perfil Consulta não carrega planilhas
   $('#btnExcluir').hidden = !pode;
   ouvirNuvem();
 }

@@ -1,6 +1,6 @@
-/* estilo - controle de carteira (padrao "Corporativo Darnel", igual a Programacao Diaria e Controle de Ocorrencias)
- * Cores ficam em variaveis no :root. O tema escuro repete as variaveis em
- * @media (prefers-color-scheme: dark) e em :root[data-theme="dark"] (mudar nos dois). */
+/* Estilo do Controle de Carteira: padrão "Corporativo Darnel", o mesmo da Programação Diária e do Controle de Ocorrências.
+ * As cores ficam em variáveis no :root. O tema escuro repete as variáveis em
+ * @media (prefers-color-scheme: dark) e em :root[data-theme="dark"]: ao mudar uma cor, mude nos dois. */
 :root{
   color-scheme: light;
   --marca:#0072bc; --marca-forte:#005a96; --marca-clara:#1b95d6; --marca-suave:#e6f2fb;
@@ -10,7 +10,7 @@
   --borda:#dde3eb; --borda-forte:#c9d2de;
   --texto:#111827; --texto-2:#4b5563; --texto-3:#8a94a3;
 
-  /* status de gestao da carteira */
+  /* cores dos status de gestão da carteira */
   --st-agnp:#d03b3b; --st-ag:#ea580c; --st-pal:#7c3aed; --st-agend:#c98a00;
   --st-agok:#0ca30c; --st-dreq:#0072bc; --st-ok:#7a8594;
 
@@ -199,7 +199,7 @@ table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 th,td{padding:7px 9px;border-bottom:1px solid var(--borda);text-align:left;white-space:nowrap}
 th{background:var(--superficie-2);font-size:10.5px;color:var(--texto-3);text-transform:uppercase;letter-spacing:.04em;font-weight:700;border-bottom:2px solid var(--borda-forte);user-select:none}
 /* tabela de pedidos: rolagem própria com cabeçalho fixo (igual Programação Diária) */
-.wrap.rolagem{max-height:calc(100vh - 150px);/* valor inicial; o app.js recalcula (ajustarAltura) */min-height:240px;overscroll-behavior:contain}
+.wrap.rolagem{max-height:calc(100vh - 150px);/* valor inicial; o js/app.js recalcula em ajustarAltura() */min-height:240px;overscroll-behavior:contain}
 table.ped > thead th{cursor:pointer;position:sticky;top:0;z-index:3;box-shadow:0 1px 0 var(--borda-forte)}
 table.ped > thead th:hover{color:var(--marca)}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}

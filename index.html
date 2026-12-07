@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="css/estilo.css">
 </head>
 <body>
 <div id="boot" class="carregando">Conectando…</div>
@@ -178,11 +178,11 @@
 <div id="modalRoot"></div>
 <div id="toast"></div>
 
-<!-- ordem importa -->
+<!-- a ordem dos scripts importa: cada um usa funções dos anteriores -->
 <script src="lib/lucide.min.js"></script>
 <script src="lib/xlsx.full.min.js"></script>
 <script defer src="js/config.js"></script>
-<!-- firebase (expoe as funcoes no window pros outros scripts) -->
+<!-- Firebase: as funções ficam no window para os outros scripts usarem -->
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -194,7 +194,8 @@ Object.assign(window, {
   auth: getAuth(fbApp), db: getFirestore(fbApp),
 });
 </script>
-<script defer src="app.js"></script>
+<script defer src="js/nuvem.js"></script>
+<script defer src="js/app.js"></script>
 <script defer src="js/auth.js"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
-// login, primeiro acesso, perfil e cadastro de usuarios (mesmo padrao da Programacao Diaria)
-// Carregado depois do app.js: usa $, esc e icone de la.
+// Login, primeiro acesso, perfil e cadastro de usuários (mesmo esquema da Programação Diária).
+// Carregado por último: usa $, esc e icone do app.js.
 "use strict";
 
 const SESSAO = { user: null, perfil: null, criandoSetup: false, unsubUsers: null };
@@ -27,7 +27,7 @@ function toast(msg, err = false) {
   el.innerHTML = `${icone(err ? 'circle-alert' : 'circle-check')}<span>${esc(msg)}</span>`;
   $('#toast').appendChild(el); setTimeout(() => el.remove(), err ? 6000 : 3000);
 }
-// telas: carregando, login, sem acesso e o sistema
+// Mostra uma das telas: boot (carregando), login, noaccess (sem acesso) ou raiz (o sistema).
 function show(id) { for (const s of ['boot', 'login', 'noaccess', 'raiz']) $('#' + s).hidden = s !== id; }
 
 // ---------- janela (modal) ----------
@@ -95,8 +95,8 @@ function entrarNoSistema() {
   iniciarApp();   // app.js
 }
 
-// ---------- usuarios (so admin) ----------
-let secApp = null;   // segunda conexao: criar usuario sem derrubar o login do admin
+// ---------- usuários (só Administrador) ----------
+let secApp = null;   // segunda conexão ao Firebase: cria o usuário sem deslogar o admin
 $('#btnUsers').onclick = () => {
   const opcoesPerfil = sel => Object.entries(PERFIS).map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${l}</option>`).join('');
   abrirModal(`${cabecalho('users', 'Usuários')}
@@ -145,7 +145,7 @@ $('#btnUsers').onclick = () => {
   });
 };
 
-// ---------- inicio ----------
+// ---------- início ----------
 onAuthStateChanged(auth, async user => {
   SESSAO.user = user; SESSAO.perfil = null;
   if (!user) { show('login'); $('#lgPass').value = ''; checaSetup(); return; }
