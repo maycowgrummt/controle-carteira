@@ -21,7 +21,54 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div id="raiz">
+<div id="boot" class="carregando">Conectando…</div>
+
+<!-- LOGIN -->
+<section id="login" hidden>
+  <button type="button" class="tema-switch tema-switch-login" data-acao="tema" role="switch" aria-label="Modo escuro"></button>
+  <div class="login-card">
+    <img src="img/darnel.png" alt="Darnel" class="login-logo">
+    <form id="loginForm" autocomplete="on">
+      <h1>Controle de Carteira</h1>
+      <p class="sub">Pedidos abertos · PeopleSoft × Körber</p>
+      <div class="fields">
+        <div><label for="lgUser">Usuário</label><input id="lgUser" autocomplete="username" required></div>
+        <div><label for="lgPass">Senha</label><input id="lgPass" type="password" autocomplete="current-password" required></div>
+        <p class="login-err" id="lgErr"></p>
+        <button class="btn primary" type="submit"><i data-lucide="log-in"></i>Entrar</button>
+        <p class="centro" id="setupLinkWrap" hidden>
+          <button type="button" class="link" id="setupLink">Primeiro acesso: configurar administrador</button>
+        </p>
+      </div>
+    </form>
+    <form id="setupForm" hidden>
+      <h1>Configurar administrador</h1>
+      <p class="sub">Crie o primeiro usuário. Ele terá acesso total e cadastrará os demais.</p>
+      <div class="fields">
+        <div><label for="suNome">Nome completo</label><input id="suNome" required></div>
+        <div><label for="suUser">Usuário (login)</label><input id="suUser" required placeholder="ex.: maycow"></div>
+        <div><label for="suPass">Senha (mín. 6 caracteres)</label><input id="suPass" type="password" minlength="6" required></div>
+        <p class="login-err" id="suErr"></p>
+        <button class="btn primary" type="submit"><i data-lucide="shield-check"></i>Criar administrador</button>
+        <p class="centro"><button type="button" class="link" id="setupBack">Voltar</button></p>
+      </div>
+    </form>
+  </div>
+  <footer class="rodape-login">Controle de Carteira • Desenvolvido por <strong>Maycow Grummt</strong> • Darnel Group © 2026</footer>
+</section>
+
+<!-- SEM ACESSO -->
+<section id="noaccess" class="center" hidden>
+  <div>
+    <i data-lucide="lock" style="width:44px;height:44px;color:var(--texto-3)"></i>
+    <h2 style="color:var(--texto);margin:10px 0 6px">Acesso não liberado</h2>
+    <p>Seu usuário está desativado ou ainda não tem perfil. Fale com o administrador.</p>
+    <button class="btn" id="noaccessOut"><i data-lucide="log-out"></i>Sair</button>
+  </div>
+</section>
+
+<!-- SISTEMA -->
+<div id="raiz" hidden>
   <header class="topo">
     <div class="topo-marca">
       <img src="img/darnel.png" alt="Darnel" class="topo-logo">
@@ -45,7 +92,13 @@
     <div class="topo-acoes">
       <button class="btn-topo" id="btnExport" disabled title="Exportar para Excel o que está filtrado"><i data-lucide="download"></i><span class="tx-opc">Exportar</span></button>
       <button class="btn-topo perigo" id="btnExcluir" disabled title="Apaga os dados carregados para carregar novamente"><i data-lucide="trash-2"></i><span class="tx-opc">Excluir dados</span></button>
+      <button class="btn-topo" id="btnUsers" hidden title="Usuários"><i data-lucide="users"></i></button>
       <button type="button" class="tema-switch" data-acao="tema" role="switch" aria-label="Modo escuro"></button>
+      <div class="usuario-chip">
+        <span id="uAvatar" class="avatar"></span>
+        <span class="usuario-textos"><span id="uNome" class="usuario-nome"></span><span id="uPerfil" class="usuario-perfil"></span></span>
+      </div>
+      <button class="btn-topo" id="btnLogout" title="Sair"><i data-lucide="log-out"></i></button>
     </div>
   </header>
 
@@ -112,8 +165,26 @@
   </footer>
 </div>
 
+<div id="modalRoot"></div>
+<div id="toast"></div>
+
+<!-- ordem importa -->
 <script src="lib/lucide.min.js"></script>
 <script src="lib/xlsx.full.min.js"></script>
-<script src="app.js"></script>
+<script defer src="js/config.js"></script>
+<!-- firebase (expoe as funcoes no window pros outros scripts) -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, getDocs, collection, query, where, onSnapshot, writeBatch, serverTimestamp, orderBy, limit, deleteDoc, updateDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+const fbApp = initializeApp(firebaseConfig);
+Object.assign(window, {
+  initializeApp, getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword,
+  doc, getDoc, getDocs, collection, query, where, onSnapshot, writeBatch, serverTimestamp, orderBy, limit, deleteDoc, updateDoc, setDoc,
+  auth: getAuth(fbApp), db: getFirestore(fbApp),
+});
+</script>
+<script defer src="app.js"></script>
+<script defer src="js/auth.js"></script>
 </body>
 </html>

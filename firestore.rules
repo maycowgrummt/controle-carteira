@@ -1,0 +1,37 @@
+rules_version = '2';
+// Regras do app Controle de Carteira.
+// Copie todo este conteúdo em: Console Firebase > Firestore Database > Regras > Publicar
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function perfilPath() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
+    function meuPerfil() { return get(perfilPath()).data; }
+    function ativo() { return signedIn() && exists(perfilPath()) && meuPerfil().ativo == true; }
+    function isAdmin() { return ativo() && meuPerfil().perfil == 'admin'; }
+    function perfilValido(p) { return p in ['admin', 'carteira', 'consulta']; }
+
+    // Marca que o primeiro administrador já foi criado
+    match /config/setup {
+      allow read: if true;
+      allow create: if signedIn()
+        && getAfter(perfilPath()).data.perfil == 'admin';
+      allow update, delete: if false;
+    }
+
+    match /usuarios/{uid} {
+      allow read: if ativo() || (signedIn() && request.auth.uid == uid);
+      // admin cria qualquer um; ou o primeiríssimo usuário cria a si mesmo como admin (primeiro acesso)
+      allow create: if (isAdmin() && perfilValido(request.resource.data.perfil))
+        || (signedIn() && request.auth.uid == uid
+            && !exists(/databases/$(database)/documents/config/setup)
+            && existsAfter(/databases/$(database)/documents/config/setup)
+            && request.resource.data.perfil == 'admin'
+            && request.resource.data.ativo == true);
+      allow update: if isAdmin() && perfilValido(request.resource.data.perfil);
+      allow delete: if false;
+    }
+
+    // Todo o resto fica fechado (a carteira entra na etapa 4)
+  }
+}

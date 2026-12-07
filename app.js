@@ -541,4 +541,7 @@ const drop = $('#drop');
 ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 document.addEventListener('drop', e => receberArquivos([...e.dataTransfer.files]));
 
-lerCache();
+// chamado pelo js/auth.js depois do login
+function iniciarApp() {
+  lerCache();
+}

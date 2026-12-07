@@ -240,3 +240,59 @@ table.ped > thead th,table.ped > tbody > tr > td{padding:6px 7px}
 /* Telas menores */
 @media (max-width:1250px){ .tx-opc{display:none} .arq b{max-width:150px} }
 @media (max-width:860px){ .topo{padding:10px 12px} main{padding:12px} .bars .row{grid-template-columns:36px 1fr} .bars .meta{grid-column:1/-1} }
+
+/* ===== Login, sem acesso, usuários (igual Programação Diária) ===== */
+.carregando{min-height:100vh;display:grid;place-items:center;color:var(--texto-3)}
+.carregando::before{content:"";display:block;width:30px;height:30px;margin:0 auto 10px;border-radius:50%;border:3px solid var(--borda);border-top-color:var(--marca);animation:girar .8s linear infinite}
+#login:not([hidden]){min-height:100vh;display:grid;place-items:center;grid-template-rows:1fr auto;gap:16px;padding:16px;
+  background:radial-gradient(circle at 15% 20%,rgba(255,255,255,.14) 0,transparent 40%),radial-gradient(circle at 85% 80%,rgba(255,255,255,.10) 0,transparent 45%),var(--topo)}
+.login-card{width:100%;max-width:400px;background:var(--superficie);border-radius:20px;padding:32px 28px 24px;box-shadow:var(--sombra-alta);text-align:center;animation:subir .35s ease-out}
+.login-logo{height:64px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.2))}
+.login-card h1{font-size:22px;margin-top:16px;font-weight:800}
+.login-card p.sub{color:var(--texto-3);margin:6px 0 0;font-size:13px}
+.login-card .fields{display:flex;flex-direction:column;gap:14px;text-align:left;margin-top:22px}
+.login-card label,.modal label{display:block;font-size:12px;color:var(--texto-2);margin-bottom:4px;font-weight:600}
+.login-card input{width:100%}
+.login-card .btn{width:100%;padding:11px}
+.login-err{color:var(--perigo);font-size:13px;min-height:18px;margin:0;font-weight:500}
+.centro{text-align:center;margin:0}
+.link{background:none;border:0;color:var(--marca);cursor:pointer;padding:4px;font-weight:600;font-size:13px}
+.link:hover{text-decoration:underline}
+.tema-switch-login{position:fixed;top:16px;right:16px;z-index:5}
+.rodape-login{color:rgba(255,255,255,.78);font-size:12px;text-align:center;padding-bottom:4px}
+.rodape-login strong{color:#fff}
+.center:not([hidden]){min-height:100vh;display:grid;place-items:center;padding:16px;text-align:center;color:var(--texto-3)}
+
+.usuario-chip{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-radius:999px;background:rgba(255,255,255,.12)}
+.avatar{width:30px;height:30px;border-radius:50%;display:inline-grid;place-items:center;font-size:11px;font-weight:800;color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.5);flex:none}
+.usuario-textos{display:flex;flex-direction:column;line-height:1.15}
+.usuario-nome{font-size:13px;font-weight:700;white-space:nowrap}
+.usuario-perfil{font-size:11px;opacity:.8;white-space:nowrap}
+
+/* Janela (modal) */
+.modal{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:30px 16px;overflow:auto;background:rgba(10,20,35,.5);backdrop-filter:blur(2px);animation:fade .2s}
+.modal .box{background:var(--superficie);border:1px solid var(--borda);border-radius:16px;width:100%;max-width:900px;box-shadow:var(--sombra-alta);animation:aparecer .25s ease-out;overflow:hidden}
+.modal .hd{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--borda);background:var(--superficie-2)}
+.modal .hd h2{font-size:17px;flex:1;font-weight:800;display:flex;align-items:center;gap:9px}
+.modal .hd h2 .lucide{color:var(--marca);width:20px;height:20px}
+.modal .bd{padding:18px}
+.btn-fechar{background:none;border:0;color:var(--texto-3);width:34px;height:34px;border-radius:8px;display:inline-grid;place-items:center;transition:background .15s,color .15s,transform .2s}
+.btn-fechar:hover{background:var(--superficie-3);color:var(--texto);transform:rotate(90deg)}
+.linha-form{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:18px}
+.linha-form > div{flex:1 1 150px}
+.linha-form > div.acao{flex:0 0 auto}
+.linha-form input,.linha-form select{width:100%}
+table.users td{vertical-align:middle}
+table.users .avatar{margin-right:8px;width:26px;height:26px;font-size:10px;box-shadow:none}
+
+/* Avisos */
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center}
+#toast div{display:flex;align-items:center;gap:8px;background:var(--superficie);color:var(--texto);border:1px solid var(--borda);border-left:4px solid var(--sucesso);padding:10px 16px;border-radius:10px;box-shadow:var(--sombra-alta);font-size:13px;font-weight:500;animation:subir .25s ease-out}
+#toast div.err{border-left-color:var(--perigo)}
+#toast .lucide{width:17px;height:17px;color:var(--sucesso)}
+#toast div.err .lucide{color:var(--perigo)}
+
+@keyframes subir{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes aparecer{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes girar{to{transform:rotate(360deg)}}
