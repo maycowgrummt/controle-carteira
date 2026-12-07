@@ -57,6 +57,7 @@ function toDate(v) {
   if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return new Date(v.slice(0, 10) + 'T00:00:00');
   return null;
 }
+const diaISO = d => d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
 const fdata = d => d ? d.toLocaleDateString('pt-BR') : '';
 const pill = k => `<span class="et" style="--c:${STATUS[k].cor}">${STATUS[k].nome}</span>`;
 const tag = k => `<span class="tag" style="--c:${STATUS[k].cor}">${STATUS[k].nome}</span>`;
@@ -201,6 +202,7 @@ function opcoes(sel, valores, rotulo) {
 }
 function montarFiltros() {
   const uniq = k => [...new Set(LINHAS.map(l => l[k]).filter(Boolean))].sort();
+  limitesPeriodo();
   opcoes('#fUnidade', uniq('unidade'), 'Unidade');
   opcoes('#fCanal', uniq('canal'), 'Canal');
   opcoes('#fEstado', uniq('estado'), 'Estado');
@@ -210,12 +212,24 @@ function montarFiltros() {
     ORDEM.map(k => `<option value="${k}">${STATUS[k].nome}</option>`).join('');
   g.value = atual;
 }
+// calendário só oferece datas que existem nos dados do campo escolhido
+function limitesPeriodo() {
+  const dias = LINHAS.map(l => diaISO(l[$('#fDataCampo').value])).filter(Boolean).sort();
+  ['#fDataDe', '#fDataAte'].forEach(s => { $(s).min = dias[0] || ''; $(s).max = dias[dias.length - 1] || ''; });
+}
 function aplicarFiltros() {
   const u = $('#fUnidade').value, c = $('#fCanal').value, e = $('#fEstado').value,
         w = $('#fWms').value, g = $('#fGestao').value, b = norm($('#fBusca').value);
+  // período: compara só o dia (AAAA-MM-DD), sem hora
+  const campo = $('#fDataCampo').value, de = $('#fDataDe').value, ate = $('#fDataAte').value;
+  const noPeriodo = l => {
+    if (!de && !ate) return true;
+    const d = diaISO(l[campo]);
+    return !!d && (!de || d >= de) && (!ate || d <= ate);
+  };
   FILTRADAS = LINHAS.filter(l =>
     (!u || l.unidade === u) && (!c || l.canal === c) && (!e || l.estado === e) &&
-    (!w || l.wms === w) && (!g || l.tags.includes(g)) &&
+    (!w || l.wms === w) && (!g || l.tags.includes(g)) && noPeriodo(l) &&
     (!b || norm(`${l.pedido} ${l.cliente} ${l.nome} ${l.produto} ${l.cidade} ${l.rep}`).includes(b)));
 }
 const volConta = l => ($('#fVolSusp').checked && l.volSuspeito) ? 0 : l.vol;
@@ -258,7 +272,19 @@ function render(manterRolagem = false) {
   ({ resumo: renderResumo, agotados: renderAgotados, m3: renderM3, pedidos: renderPedidos })[tabAtual]();
   const depois = pos && document.querySelector(sel);
   if (depois) [depois.scrollTop, depois.scrollLeft] = pos;
+  ajustarAltura();
 }
+
+// A tabela de pedidos tem rolagem própria. A altura é calculada pela tela real para que,
+// mesmo com a página rolada até o fim, o cabeçalho da tabela nunca passe por baixo da barra do topo.
+function ajustarAltura() {
+  const w = document.querySelector(`#tab-${tabAtual} .rolagem`);
+  if (!w) return;
+  const topo = $('.topo').getBoundingClientRect().height;
+  const abaixo = document.documentElement.scrollHeight - (w.getBoundingClientRect().bottom + window.scrollY);
+  w.style.maxHeight = Math.max(240, window.innerHeight - topo - abaixo - 12) + 'px';
+}
+window.addEventListener('resize', ajustarAltura);
 
 function renderKpis() {
   const peds = agruparPedidos(FILTRADAS);
@@ -487,7 +513,7 @@ async function excluirDados() {
   LINHAS = []; FILTRADAS = []; AGENDA = null; PEDIDOS_RAW = null; NOME_PED = ''; NOME_AG = '';
   abertos.clear();
   ['#filePedidos', '#fileAgenda', '#fileAmbos'].forEach(s => $(s).value = '');
-  ['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fBusca'].forEach(s => $(s).value = '');
+  ['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fBusca', '#fDataDe', '#fDataAte'].forEach(s => $(s).value = '');
   $('#lblPedidos').textContent = 'Nenhum arquivo'; $('#lblAgenda').textContent = 'Nenhum arquivo';
   $('#dropStatus').textContent = '';
   $('#btnExport').disabled = true; $('#btnExcluir').disabled = true;
@@ -501,10 +527,11 @@ $('#fileAgenda').onchange = e => receberArquivos([...e.target.files]).finally(()
 $('#fileAmbos').onchange = e => receberArquivos([...e.target.files]).finally(() => e.target.value = '');
 $('#btnExcluir').onclick = excluirDados;
 $('#btnExport').onclick = exportar;
-['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fVolSusp'].forEach(s => $(s).onchange = render);
+['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fVolSusp', '#fDataDe', '#fDataAte'].forEach(s => $(s).onchange = render);
+$('#fDataCampo').onchange = () => { limitesPeriodo(); render(); };
 let tBusca; $('#fBusca').oninput = () => { clearTimeout(tBusca); tBusca = setTimeout(render, 200); };
 $('#btnLimpar').onclick = () => {
-  ['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fBusca'].forEach(s => $(s).value = '');
+  ['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fBusca', '#fDataDe', '#fDataAte'].forEach(s => $(s).value = '');
   render();
 };
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => trocarAba(b.dataset.tab));

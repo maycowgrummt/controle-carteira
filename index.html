@@ -80,6 +80,17 @@
         <select id="fEstado"><option value="">Estado: todos</option></select>
         <select id="fWms"><option value="">Status WMS: todos</option></select>
         <select id="fGestao"><option value="">Status gestão: todos</option></select>
+        <div class="periodo" title="Filtrar por período">
+          <i data-lucide="calendar-range"></i>
+          <select id="fDataCampo" aria-label="Qual data filtrar">
+            <option value="dataEntrega">Data entrega</option>
+            <option value="dataPedido">Data pedido</option>
+            <option value="cita">Data cita</option>
+          </select>
+          <input type="date" id="fDataDe" aria-label="De">
+          <span class="ate">até</span>
+          <input type="date" id="fDataAte" aria-label="Até">
+        </div>
         <label class="chk"><input type="checkbox" id="fVolSusp" checked> Ignorar volumes suspeitos no m³</label>
         <span class="spacer"></span>
         <button id="btnLimpar" class="btn sm"><i data-lucide="filter-x"></i>Limpar filtros</button>
