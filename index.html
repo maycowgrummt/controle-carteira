@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle de Carteira | Darnel</title>
+<link rel="icon" type="image/png" href="img/favicon-64.png">
+<meta name="theme-color" content="#004f86" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#04213a" media="(prefers-color-scheme: dark)">
+<!-- aplica o tema antes de renderizar -->
+<script>
+  (function(){ try{
+    var t = localStorage.getItem('carteira_tema');
+    if (t === 'claro') document.documentElement.setAttribute('data-theme','light');
+    if (t === 'escuro') document.documentElement.setAttribute('data-theme','dark');
+  }catch(e){} })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="raiz">
+  <header class="topo">
+    <div class="topo-marca">
+      <img src="img/darnel.png" alt="Darnel" class="topo-logo">
+      <div class="topo-textos">
+        <span class="topo-titulo">Controle de Carteira</span>
+        <span class="topo-sub">Pedidos abertos · PeopleSoft × Körber</span>
+      </div>
+    </div>
+    <div class="arquivos">
+      <label class="arq" title="Carregar a planilha Pedidos_Abertos_LOG">
+        <input type="file" id="filePedidos" accept=".xlsx,.xlsm,.xls">
+        <i data-lucide="file-spreadsheet"></i>
+        <span class="arq-textos"><span class="arq-rotulo">Pedidos abertos</span><b id="lblPedidos">Nenhum arquivo</b></span>
+      </label>
+      <label class="arq" title="Carregar a planilha Clientes com agenda">
+        <input type="file" id="fileAgenda" accept=".xlsx,.xlsm,.xls">
+        <i data-lucide="calendar-days"></i>
+        <span class="arq-textos"><span class="arq-rotulo">Clientes c/ agenda</span><b id="lblAgenda">Nenhum arquivo</b></span>
+      </label>
+    </div>
+    <div class="topo-acoes">
+      <button class="btn-topo" id="btnExport" disabled title="Exportar para Excel o que está filtrado"><i data-lucide="download"></i><span class="tx-opc">Exportar</span></button>
+      <button class="btn-topo perigo" id="btnExcluir" disabled title="Apaga os dados carregados para carregar novamente"><i data-lucide="trash-2"></i><span class="tx-opc">Excluir dados</span></button>
+      <button type="button" class="tema-switch" data-acao="tema" role="switch" aria-label="Modo escuro"></button>
+    </div>
+  </header>
+
+  <main>
+    <div id="drop" class="drop">
+      <i data-lucide="file-spreadsheet"></i>
+      <h2>Carregar planilhas</h2>
+      <p>Selecione a <b>Pedidos_Abertos_LOG</b> e a <b>Clientes com agenda</b>.<br>
+      Dá para escolher as duas de uma vez, segurando <b>Ctrl</b> ao clicar nos arquivos.</p>
+      <label class="btn primary lg">
+        <input type="file" id="fileAmbos" accept=".xlsx,.xlsm,.xls" multiple hidden>
+        <i data-lucide="folder-open"></i>Selecionar planilhas
+      </label>
+      <p class="muted pequeno">O app identifica cada arquivo pelas colunas. Nada sai do seu computador.</p>
+      <p class="drop-status" id="dropStatus"></p>
+    </div>
+
+    <div id="app" hidden>
+      <section class="kpis" id="kpis"></section>
+
+      <nav class="tabs">
+        <button data-tab="resumo" class="on" style="--t:var(--marca)"><i data-lucide="layout-dashboard"></i>Resumo por status</button>
+        <button data-tab="agotados" style="--t:var(--st-agnp)"><i data-lucide="octagon-x"></i>Agotados s/ parcial<span class="cnt" id="cntAgnp"></span></button>
+        <button data-tab="m3" style="--t:var(--st-dreq)"><i data-lucide="box"></i>m³ por estado (Publicado)</button>
+        <button data-tab="pedidos" style="--t:var(--marca)"><i data-lucide="list"></i>Pedidos</button>
+      </nav>
+
+      <section class="toolbar">
+        <div class="busca"><i data-lucide="search"></i><input id="fBusca" type="search" placeholder="Buscar pedido, cliente, produto, cidade…"></div>
+        <select id="fUnidade"><option value="">Unidade: todos</option></select>
+        <select id="fCanal"><option value="">Canal: todos</option></select>
+        <select id="fEstado"><option value="">Estado: todos</option></select>
+        <select id="fWms"><option value="">Status WMS: todos</option></select>
+        <select id="fGestao"><option value="">Status gestão: todos</option></select>
+        <label class="chk"><input type="checkbox" id="fVolSusp" checked> Ignorar volumes suspeitos no m³</label>
+        <span class="spacer"></span>
+        <button id="btnLimpar" class="btn sm"><i data-lucide="filter-x"></i>Limpar filtros</button>
+      </section>
+
+      <section class="tab" id="tab-resumo"></section>
+      <section class="tab" id="tab-agotados" hidden></section>
+      <section class="tab" id="tab-m3" hidden></section>
+      <section class="tab" id="tab-pedidos" hidden></section>
+    </div>
+  </main>
+
+  <footer class="rodape">
+    <span class="rodape-sistema"><i data-lucide="clipboard-list"></i>Controle de Carteira</span>
+    <span class="rodape-sep" aria-hidden="true">•</span>
+    <span>Desenvolvido por <strong>Maycow Grummt</strong></span>
+    <span class="rodape-sep" aria-hidden="true">•</span>
+    <span>Darnel Group © 2026</span>
+  </footer>
+</div>
+
+<script src="lib/lucide.min.js"></script>
+<script src="lib/xlsx.full.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

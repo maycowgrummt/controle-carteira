@@ -1,0 +1,20 @@
+# Planilhas (dados reais de clientes e pedidos) NUNCA vão para o GitHub
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+
+# Chaves de conta de serviço do Firebase
+*-firebase-adminsdk-*.json
+service-account*.json
+.firebase/
+node_modules/
+
+# Arquivos do Windows / OneDrive
+desktop.ini
+Thumbs.db
+~$*
+
+# Notas locais
+CLAUDE.md
+.claude/
