@@ -42,6 +42,7 @@ let FILTRADAS = [];
 let tabAtual = 'resumo';
 const abertos = new Set(); // pedidos abertos na tabela (linhas visíveis)
 let ordenacao = { col: 'diasAtraso', dir: -1 };
+const FRETES = new Set();   // fretes marcados no filtro (vazio = todos)
 
 // ===================== UTIL =====================
 const $ = s => document.querySelector(s);
@@ -222,11 +223,26 @@ function montarFiltros() {
   opcoes('#fCanal', uniq('canal'), 'Canal');
   opcoes('#fEstado', uniq('estado'), 'Estado');
   opcoes('#fWms', uniq('wms'), 'Status WMS');
+  montarFretes(uniq('frete'));
   const g = $('#fGestao'), atual = g.value;
   g.innerHTML = '<option value="">Status gestão: todos</option>' +
-    '<option value="AGOTADOS">Agotado (todos: aceita e não aceita parcial)</option>' +
+    '<option value="AGOTADOS">Agotado (todos)</option>' +
     ORDEM.map(k => `<option value="${k}">${STATUS[k].nome}</option>`).join('');
   g.value = atual;
+}
+// Botões de frete: dá para marcar mais de um. CIF, FOB, FCA e EX vêm primeiro; outros tipos aparecem depois.
+function montarFretes(tipos) {
+  const ordem = ['CIF', 'FOB', 'FCA', 'EX'];
+  tipos.sort((a, b) => ((ordem.indexOf(a) + 1) || 99) - ((ordem.indexOf(b) + 1) || 99) || a.localeCompare(b));
+  [...FRETES].forEach(f => { if (!tipos.includes(f)) FRETES.delete(f); });
+  $('#fFrete').innerHTML = `${icone('truck')}<span class="rot">Frete</span>` + tipos.map(f =>
+    `<button type="button" class="chip ${FRETES.has(f) ? 'on' : ''}" data-frete="${esc(f)}" aria-pressed="${FRETES.has(f)}">${esc(f)}</button>`).join('');
+  $('#fFrete').querySelectorAll('.chip').forEach(c => c.onclick = () => {
+    const f = c.dataset.frete;
+    FRETES.has(f) ? FRETES.delete(f) : FRETES.add(f);
+    c.classList.toggle('on', FRETES.has(f)); c.setAttribute('aria-pressed', FRETES.has(f));
+    render();
+  });
 }
 // O calendário só deixa escolher datas entre a menor e a maior do campo escolhido.
 function limitesPeriodo() {
@@ -248,9 +264,10 @@ function aplicarFiltros() {
   };
   FILTRADAS = LINHAS.filter(l =>
     (!u || l.unidade === u) && (!c || l.canal === c) && (!e || l.estado === e) &&
-    (!w || l.wms === w) && noStatus(l) && noAtraso(l) && noPeriodo(l) &&
+    (!w || l.wms === w) && (!FRETES.size || FRETES.has(l.frete)) && noStatus(l) && noAtraso(l) && noPeriodo(l) &&
     (!b || norm(`${l.pedido} ${l.cliente} ${l.nome} ${l.produto} ${l.cidade} ${l.rep}`).includes(b)));
 }
+const uniqFretes = () => [...new Set(LINHAS.map(l => l.frete).filter(Boolean))];
 const volConta = l => ($('#fVolSusp').checked && l.volSuspeito) ? 0 : l.vol;
 
 // ===================== AGRUPAMENTO POR PEDIDO =====================
@@ -415,7 +432,7 @@ function renderPedidos() {
 }
 
 const COLS = [
-  ['pedido', 'Pedido'], ['nome', 'Cliente'], ['estado', 'UF'], ['cidade', 'Cidade'], ['canal', 'Canal'],
+  ['pedido', 'Pedido'], ['nome', 'Cliente'], ['estado', 'UF'], ['cidade', 'Cidade'], ['canal', 'Canal'], ['frete', 'Frete'],
   ['parcial', 'Parcial'], ['status', 'Status gestão'], ['wms', 'WMS'], ['cita', 'Cita'],
   ['dataEntrega', 'Entrega'], ['diasAtraso', 'Atraso (d)', 1], ['nLinhas', 'Linhas', 1], ['nAgot', 'Agot.', 1],
   ['vol', 'm³', 1], ['valor', 'Valor pend.', 1],
@@ -437,7 +454,7 @@ function tabelaPedidos(peds, expandirTudo) {
     const outras = [...p.tags].filter(t => t !== p.status).map(tag).join('');
     let h = `<tr class="ord ${aberto ? 'aberto' : ''}" data-ped="${p.pedido}" style="--c:${STATUS[p.status].cor}">
       <td><span class="seta">›</span> <b>${p.pedido}</b></td><td class="cli" title="${esc(p.cliente)} · ${esc(p.nome)}">${esc(p.nome)}</td>
-      <td>${esc(p.estado)}</td><td class="cid" title="${esc(p.cidade)}">${esc(p.cidade)}</td><td>${esc(p.canal)}</td>
+      <td>${esc(p.estado)}</td><td class="cid" title="${esc(p.cidade)}">${esc(p.cidade)}</td><td>${esc(p.canal)}</td><td>${esc(p.frete)}</td>
       <td>${p.parcial ? 'Sim' : '<span class="nao">Não</span>'}</td>
       <td class="st">${pill(p.status)} ${outras}</td><td>${[...p.wms].map(esc).join(', ')}</td>
       <td>${p.cita ? fdata(p.cita) : (p.precisaAgenda ? '<span class="warn">SEM CITA</span>' : '')}</td>
@@ -502,6 +519,7 @@ function filtrosAtivos() {
   if ($('#fBusca').value.trim()) f.push(['Busca', $('#fBusca').value.trim()]);
   [['#fUnidade', 'Unidade'], ['#fCanal', 'Canal'], ['#fEstado', 'Estado'], ['#fWms', 'Status WMS']]
     .forEach(([sel, nome]) => { if ($(sel).value) f.push([nome, $(sel).value]); });
+  if (FRETES.size) f.push(['Frete', [...FRETES].join(' + ')]);
   if ($('#fGestao').value) f.push(['Status gestão', txt('#fGestao')]);
   if ($('#fAtraso').value) f.push(['Atraso', txt('#fAtraso')]);
   const de = $('#fDataDe').value, ate = $('#fDataAte').value;
@@ -517,7 +535,7 @@ function exportar() {
   const dataXl = d => d || '';
 
   const abaPedidos = peds.map(p => ({
-    Pedido: p.pedido, Cliente: p.cliente, Nome: p.nome, UF: p.estado, Cidade: p.cidade, Canal: p.canal,
+    Pedido: p.pedido, Cliente: p.cliente, Nome: p.nome, UF: p.estado, Cidade: p.cidade, Canal: p.canal, Frete: p.frete,
     Representante: p.rep, Unidade: p.unidade, 'Aceita parcial': p.parcial ? 'Sim' : 'Não',
     'Status gestão': STATUS[p.status].nome,
     'Outras regras': [...p.tags].filter(t => t !== p.status).map(t => STATUS[t].nome).join(' | '),
@@ -587,6 +605,7 @@ $('#fDataCampo').onchange = () => { limitesPeriodo(); render(); };
 let tBusca; $('#fBusca').oninput = () => { clearTimeout(tBusca); tBusca = setTimeout(render, 200); };
 $('#btnLimpar').onclick = () => {
   ['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fAtraso', '#fBusca', '#fDataDe', '#fDataAte'].forEach(s => $(s).value = '');
+  FRETES.clear(); montarFretes(uniqFretes());
   render();
 };
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => trocarAba(b.dataset.tab));

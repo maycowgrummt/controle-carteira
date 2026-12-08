@@ -109,7 +109,7 @@ function telaVazia(modo = 'vazio') {
 
 function limparTela() {
   LINHAS = []; FILTRADAS = []; AGENDA = null; PEDIDOS_RAW = null; NOME_PED = ''; NOME_AG = '';
-  abertos.clear();
+  abertos.clear(); FRETES.clear();
   ['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fAtraso', '#fBusca', '#fDataDe', '#fDataAte'].forEach(s => $(s).value = '');
   $('#dropStatus').textContent = '';
   mostrarInfoCarga();

@@ -172,6 +172,12 @@ main{padding:20px;max-width:1800px;margin:0 auto;width:100%;animation:surgir .25
 .spacer{flex:1}
 .cnt-ex{margin-left:4px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.22);font-size:11.5px;font-weight:700}
 .periodo{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 10px;background:var(--superficie);border:1px solid var(--borda);border-radius:10px}
+.fretes{display:inline-flex;align-items:center;gap:5px;padding:3px 4px 3px 10px;background:var(--superficie);border:1px solid var(--borda);border-radius:10px}
+.fretes > .lucide{width:17px;height:17px;color:var(--marca)}
+.fretes .rot{font-size:13px;color:var(--texto-2);margin-right:2px}
+.chip{padding:4px 10px;border-radius:7px;border:1px solid var(--borda);background:transparent;color:var(--texto-2);font:600 12.5px/1.2 inherit;font-family:inherit;cursor:pointer}
+.chip:hover{border-color:var(--marca);color:var(--marca)}
+.chip.on{background:var(--marca);border-color:var(--marca);color:#fff}
 .periodo:focus-within{border-color:var(--marca);box-shadow:0 0 0 3px color-mix(in srgb,var(--marca) 22%,transparent)}
 .periodo > .lucide{width:17px;height:17px;color:var(--marca)}
 .periodo select,.periodo input{border:0;padding:5px 6px;background:var(--superficie-2);border-radius:7px;box-shadow:none}
@@ -213,11 +219,11 @@ tr.det > td{padding:0 0 10px 22px;background:var(--superficie-2)}
 tr.det table{font-size:12px;background:var(--superficie);border-left:1px solid var(--borda)}
 tr.det th{background:var(--superficie-3)}
 tr.det tr.agot td{background:var(--linha-agot)}
-td.st{white-space:normal;min-width:180px;max-width:270px}
-td.cli{max-width:210px;overflow:hidden;text-overflow:ellipsis}
-td.cid{max-width:130px;overflow:hidden;text-overflow:ellipsis}
+td.st{white-space:normal;min-width:150px;max-width:210px}
+td.cli{max-width:185px;overflow:hidden;text-overflow:ellipsis}
+td.cid{max-width:115px;overflow:hidden;text-overflow:ellipsis}
 table.ped{font-size:12.5px}
-table.ped > thead th,table.ped > tbody > tr > td{padding:6px 7px}
+table.ped > thead th,table.ped > tbody > tr > td{padding:6px 6px}
 
 /* Pílulas de status */
 .et{--c:var(--st-ok);display:inline-flex;align-items:center;gap:6px;padding:2px 9px 2px 7px;border-radius:999px;font-size:11.5px;font-weight:700;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c);border:1px solid color-mix(in srgb,var(--c) 28%,transparent);white-space:nowrap;margin:1px 0}
