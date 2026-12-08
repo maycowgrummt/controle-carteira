@@ -593,6 +593,38 @@ function exportar() {
   toast(`Exportados ${fmt(peds.length)} pedidos (${fmt(abaLinhas.length)} linhas)`);
 }
 
+// ===================== MANUAL (botão Ajuda) =====================
+// Abre o manual no lugar do painel, sem sair da página. Filtros, aba e ordem continuam como estavam.
+// O texto vem do manual.html, assim só existe um manual para manter.
+async function abrirManual() {
+  const sec = $('#ajuda');
+  if (!sec.dataset.ok) {
+    try {
+      const html = await (await fetch('manual.html', { cache: 'no-cache' })).text();
+      const conteudo = new DOMParser().parseFromString(html, 'text/html').querySelector('main.manual');
+      sec.innerHTML = `<div class="manual-barra"><button class="btn" id="btnVoltarPainel">${icone('arrow-left')}Voltar ao painel</button></div>` + conteudo.innerHTML;
+      sec.querySelectorAll('.indice a').forEach(a => a.onclick = e => {
+        e.preventDefault(); sec.querySelector(a.getAttribute('href'))?.scrollIntoView({ behavior: 'smooth' });
+      });
+      $('#btnVoltarPainel').onclick = fecharManual;
+      sec.dataset.ok = '1';
+    } catch (e) { console.error(e); return toast('Não foi possível abrir o manual.', true); }
+  }
+  document.body.classList.add('ver-manual');
+  sec.hidden = false;
+  $('#btnAjuda').classList.add('ativo');
+  window.scrollTo(0, 0);
+}
+function fecharManual() {
+  document.body.classList.remove('ver-manual');
+  $('#ajuda').hidden = true;
+  $('#btnAjuda').classList.remove('ativo');
+  window.scrollTo(0, 0);
+  ajustarAltura();
+}
+$('#btnAjuda').onclick = () => document.body.classList.contains('ver-manual') ? fecharManual() : abrirManual();
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('ver-manual') && !$('#mdBg')) fecharManual(); });
+
 // ===================== EVENTOS =====================
 $('#filePedidos').onchange = e => receberArquivos([...e.target.files]).finally(() => e.target.value = '');
 $('#fileAgenda').onchange = e => receberArquivos([...e.target.files]).finally(() => e.target.value = '');

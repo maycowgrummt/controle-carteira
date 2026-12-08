@@ -315,7 +315,34 @@ table.users .avatar{margin-right:8px;width:26px;height:26px;font-size:10px;box-s
 .ocupado-box{display:flex;align-items:center;gap:12px;background:var(--superficie);color:var(--texto);border:1px solid var(--borda);border-radius:14px;padding:16px 22px;box-shadow:var(--sombra-alta);font-weight:600}
 .giro{width:22px;height:22px;border-radius:50%;border:3px solid var(--borda);border-top-color:var(--marca);animation:girar .8s linear infinite;flex:none}
 
-/* link do manual na tela de login e botão-link no topo */
+/* link do manual na tela de login */
 .login-ajuda{margin:14px 0 0}
 .login-ajuda a{color:var(--marca);font-weight:600;font-size:13.5px}
-a.btn-topo{text-decoration:none}
+
+/* ===== Manual do usuário (página manual.html e aba Ajuda dentro do sistema) ===== */
+.manual{max-width:860px;margin:0 auto;padding:22px 18px 40px}
+#ajuda.manual{padding:4px 0 30px}
+.manual h1{font-size:24px;margin:0 0 4px;color:var(--texto)}
+.manual .sub{color:var(--texto-3);margin:0 0 18px}
+.manual .indice{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}
+.manual .indice a{padding:5px 11px;border-radius:999px;background:var(--superficie);border:1px solid var(--borda);color:var(--marca);font-size:13px;font-weight:600;text-decoration:none}
+.manual .indice a:hover{border-color:var(--marca)}
+.manual .sec{background:var(--superficie);border:1px solid var(--borda);border-radius:14px;padding:16px 20px;margin:0 0 14px;scroll-margin-top:12px}
+#ajuda .sec{scroll-margin-top:130px}
+.manual .sec h2{display:flex;align-items:center;gap:9px;font-size:17px;margin:0 0 10px;color:var(--texto)}
+.manual .sec h2 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--marca);color:#fff;font-size:13px}
+.manual .sec p,.manual .sec li{color:var(--texto-2);line-height:1.55;font-size:14.5px}
+.manual .sec ol,.manual .sec ul{margin:6px 0;padding-left:20px}
+.manual .sec li{margin:3px 0}
+.manual .sec table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}
+.manual .sec th,.manual .sec td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--borda);color:var(--texto-2);vertical-align:top;white-space:normal}
+.manual .sec th{color:var(--texto-3);font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+.manual .sec td:first-child{white-space:nowrap;width:1%}
+.manual .dica{margin:10px 0 0;padding:9px 12px;border-radius:10px;background:var(--marca-suave);color:var(--texto-2);font-size:14px}
+.manual kbd{padding:1px 6px;border:1px solid var(--borda-forte);border-bottom-width:2px;border-radius:5px;font:600 12.5px Inter,sans-serif;background:var(--superficie-2);color:var(--texto)}
+.manual .bt{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:6px;background:var(--superficie-3);color:var(--texto);font-weight:600;font-size:13.5px;white-space:nowrap}
+.manual-barra{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
+/* com o manual aberto, o painel fica escondido (os filtros continuam guardados) */
+.ver-manual #drop,.ver-manual #app{display:none!important}
+.btn-topo.ativo{background:rgba(255,255,255,.2);color:#fff}
+@media print{ .manual .indice,.manual-barra{display:none!important} .manual .sec{break-inside:avoid} }
