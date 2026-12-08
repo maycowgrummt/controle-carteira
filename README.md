@@ -32,6 +32,7 @@ Linhas com menos de 1 kg por m³ são marcadas como volume suspeito (cadastro de
 
 ```
 index.html          telas (login, painel, usuários)
+manual.html         manual do usuário (botão Ajuda no topo)
 css/estilo.css      visual no padrão Corporativo Darnel
 js/config.js        dados do projeto Firebase e perfis
 js/nuvem.js         envio e leitura da carteira no Firestore

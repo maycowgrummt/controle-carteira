@@ -314,3 +314,8 @@ table.users .avatar{margin-right:8px;width:26px;height:26px;font-size:10px;box-s
 .ocupado{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:rgba(10,20,35,.45);backdrop-filter:blur(2px);animation:fade .2s}
 .ocupado-box{display:flex;align-items:center;gap:12px;background:var(--superficie);color:var(--texto);border:1px solid var(--borda);border-radius:14px;padding:16px 22px;box-shadow:var(--sombra-alta);font-weight:600}
 .giro{width:22px;height:22px;border-radius:50%;border:3px solid var(--borda);border-top-color:var(--marca);animation:girar .8s linear infinite;flex:none}
+
+/* link do manual na tela de login e botão-link no topo */
+.login-ajuda{margin:14px 0 0}
+.login-ajuda a{color:var(--marca);font-weight:600;font-size:13.5px}
+a.btn-topo{text-decoration:none}

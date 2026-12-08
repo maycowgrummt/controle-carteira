@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual do usuário | Controle de Carteira</title>
+<link rel="icon" type="image/png" href="img/favicon-64.png">
+<script>
+  (function(){ try{
+    var t = localStorage.getItem('carteira_tema');
+    if (t === 'claro') document.documentElement.setAttribute('data-theme','light');
+    if (t === 'escuro') document.documentElement.setAttribute('data-theme','dark');
+  }catch(e){} })();
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/estilo.css">
+<style>
+  .manual{max-width:860px;margin:0 auto;padding:22px 18px 40px}
+  .manual h1{font-size:24px;margin:0 0 4px;color:var(--texto)}
+  .manual .sub{color:var(--texto-3);margin:0 0 18px}
+  .indice{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}
+  .indice a{padding:5px 11px;border-radius:999px;background:var(--superficie);border:1px solid var(--borda);color:var(--marca);font-size:13px;font-weight:600;text-decoration:none}
+  .indice a:hover{border-color:var(--marca)}
+  .sec{background:var(--superficie);border:1px solid var(--borda);border-radius:14px;padding:16px 20px;margin:0 0 14px;scroll-margin-top:12px}
+  .sec h2{display:flex;align-items:center;gap:9px;font-size:17px;margin:0 0 10px;color:var(--texto)}
+  .sec h2 .n{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--marca);color:#fff;font-size:13px}
+  .sec p,.sec li{color:var(--texto-2);line-height:1.55;font-size:14.5px}
+  .sec ol,.sec ul{margin:6px 0;padding-left:20px}
+  .sec li{margin:3px 0}
+  .sec table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}
+  .sec th,.sec td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--borda);color:var(--texto-2);vertical-align:top}
+  .sec th{color:var(--texto-3);font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+  .sec td{white-space:normal}
+  .sec td:first-child{white-space:nowrap;width:1%}
+  .dica{margin:10px 0 0;padding:9px 12px;border-radius:10px;background:var(--marca-suave);color:var(--texto-2);font-size:14px}
+  kbd{padding:1px 6px;border:1px solid var(--borda-forte);border-bottom-width:2px;border-radius:5px;font:600 12.5px Inter,sans-serif;background:var(--superficie-2);color:var(--texto)}
+  .bt{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:6px;background:var(--superficie-3);color:var(--texto);font-weight:600;font-size:13.5px;white-space:nowrap}
+  .voltar{display:inline-flex;align-items:center;gap:6px;color:#fff;text-decoration:none;font-weight:600}
+  @media print{
+    .topo,.indice,.rodape,.voltar{display:none!important}
+    body{background:#fff}
+    .sec{break-inside:avoid;border-color:#ccc}
+  }
+</style>
+</head>
+<body>
+<header class="topo">
+  <div class="topo-marca">
+    <img src="img/darnel.png" alt="Darnel" class="topo-logo">
+    <div class="topo-textos">
+      <span class="topo-titulo">Controle de Carteira</span>
+      <span class="topo-sub">Manual do usuário</span>
+    </div>
+  </div>
+  <span class="spacer"></span>
+  <a class="voltar" href="./">← Voltar ao sistema</a>
+</header>
+
+<main class="manual">
+  <h1>Manual do usuário</h1>
+  <p class="sub">Como consultar e exportar os pedidos abertos (PeopleSoft × Körber). Leitura de 5 minutos.</p>
+
+  <nav class="indice">
+    <a href="#entrar">1. Entrar</a><a href="#carregar">2. Carregar planilhas</a><a href="#tela">3. A tela</a>
+    <a href="#status">4. Status</a><a href="#filtros">5. Filtros</a><a href="#tabela">6. Tabela</a>
+    <a href="#exportar">7. Exportar</a><a href="#duvidas">8. Dúvidas</a>
+  </nav>
+
+  <section class="sec" id="entrar">
+    <h2><span class="n">1</span>Entrar</h2>
+    <p>Digite o usuário e a senha que o administrador passou. O usuário é só o nome (ex.: <i>joao.silva</i>), sem e-mail.</p>
+    <table>
+      <tr><th>Perfil</th><th>O que pode fazer</th></tr>
+      <tr><td>Consulta</td><td>Ver, filtrar e exportar.</td></tr>
+      <tr><td>Carteira</td><td>Tudo do Consulta, mais carregar e excluir as planilhas do dia.</td></tr>
+      <tr><td>Administrador</td><td>Tudo, mais cadastrar usuários.</td></tr>
+    </table>
+    <p class="dica">Esqueceu a senha ou não consegue entrar? Fale com o administrador.</p>
+  </section>
+
+  <section class="sec" id="carregar">
+    <h2><span class="n">2</span>Carregar as planilhas do dia <small style="font-weight:500;color:var(--texto-3)">(só Carteira e Administrador)</small></h2>
+    <ol>
+      <li>Clique em <span class="bt">Selecionar planilhas</span> (ou nos campos <b>Pedidos abertos</b> e <b>Clientes c/ agenda</b> no topo).</li>
+      <li>Escolha a <b>Pedidos_Abertos_LOG</b> e a <b>Clientes com agenda</b>. Segure <kbd>Ctrl</kbd> para marcar as duas de uma vez.</li>
+      <li>Pronto. Todos os usuários passam a ver a carteira nova na hora, sem precisar atualizar a página.</li>
+    </ol>
+    <p>O topo mostra a data, a hora e quem carregou a carteira que está na tela.</p>
+    <p class="dica">Carregou o arquivo errado? Basta carregar o certo por cima. O botão <span class="bt">Excluir dados</span> apaga a carteira para todos.</p>
+  </section>
+
+  <section class="sec" id="tela">
+    <h2><span class="n">3</span>A tela</h2>
+    <ul>
+      <li><b>Cartões do topo:</b> totais do que está filtrado (pedidos, valor pendente, m³ Publicado e os principais status). Clicar num cartão de status mostra esses pedidos.</li>
+      <li><b>Resumo por status:</b> quantos pedidos há em cada status de gestão e em cada status do WMS.</li>
+      <li><b>Agotados s/ parcial:</b> pedidos travados, com todas as linhas abertas. As linhas em vermelho são as sem estoque.</li>
+      <li><b>m³ por estado:</b> volume dos pedidos com status WMS Publicado, por UF. Clique num estado para ver os pedidos dele.</li>
+      <li><b>Pedidos:</b> a lista completa.</li>
+    </ul>
+  </section>
+
+  <section class="sec" id="status">
+    <h2><span class="n">4</span>O que cada status significa</h2>
+    <table>
+      <tr><th>Status</th><th>Quando aparece</th></tr>
+      <tr><td><span class="et" style="--c:var(--st-agnp)">Agotado · não aceita parcial</span></td><td>O cliente não aceita entrega parcial e pelo menos um item está sem estoque. O pedido inteiro fica parado.</td></tr>
+      <tr><td><span class="et" style="--c:var(--st-ag)">Agotado</span></td><td>Item sem estoque, mas o cliente aceita parcial: o resto do pedido pode seguir.</td></tr>
+      <tr><td><span class="et" style="--c:var(--st-pal)">Paletizados</span></td><td>Sonda, Irmãos Boa, Cia Beal, Condor, SDB, Muffato, Angeloni e Koch.</td></tr>
+      <tr><td><span class="et" style="--c:var(--st-agend)">Aguardando agendamento</span></td><td>Cliente que exige agendamento (cita) e ainda está sem data.</td></tr>
+      <tr><td><span class="et" style="--c:var(--st-agok)">Agendado</span></td><td>Cliente que exige agendamento e já tem data.</td></tr>
+      <tr><td><span class="et" style="--c:var(--st-dreq)">Entrega data requerida</span></td><td>Canal Indústria: entregar na data pedida pelo cliente.</td></tr>
+      <tr><td><span class="et" style="--c:var(--st-ok)">Fluxo normal</span></td><td>Nenhuma regra especial; segue o WMS.</td></tr>
+    </table>
+    <p>Um pedido pode ter mais de uma regra. O status principal é o mais alto da lista; os outros aparecem como etiquetas menores ao lado.</p>
+  </section>
+
+  <section class="sec" id="filtros">
+    <h2><span class="n">5</span>Filtros</h2>
+    <p>Todos os filtros valem juntos e atualizam os cartões, as abas e a exportação.</p>
+    <ul>
+      <li><b>Busca:</b> pedido, cliente, produto, cidade ou representante.</li>
+      <li><b>Listas:</b> Unidade, Canal, Estado, Status WMS, Status gestão e Atraso (só atrasados ou só em dia). Em Status gestão, "Agotado (todos)" junta os dois tipos de agotado.</li>
+      <li><b>Frete:</b> clique em CIF, FOB, FCA ou EX. Dá para marcar mais de um; nenhum marcado mostra todos.</li>
+      <li><b>Período:</b> escolha a data (entrega, pedido ou cita) e preencha "de" e "até".</li>
+      <li><b>Ignorar volumes suspeitos:</b> tira do m³ os itens com volume cadastrado errado (marcados com <b style="color:var(--st-agend)">!</b>).</li>
+    </ul>
+    <p class="dica"><span class="bt">Limpar filtros</span> volta a mostrar a carteira inteira.</p>
+  </section>
+
+  <section class="sec" id="tabela">
+    <h2><span class="n">6</span>Tabela de pedidos</h2>
+    <ul>
+      <li>Clique num <b>pedido</b> para abrir os itens (quantidade, backorder, estoque disponível e saldo). Clique de novo para fechar.</li>
+      <li>Clique no <b>título de uma coluna</b> para ordenar; clique outra vez para inverter. A seta ▲▼ mostra a ordem atual.</li>
+      <li>A tela mostra até 400 pedidos. Para ver mais, filtre ou exporte.</li>
+    </ul>
+  </section>
+
+  <section class="sec" id="exportar">
+    <h2><span class="n">7</span>Exportar para Excel</h2>
+    <ol>
+      <li>Aplique os filtros e a ordem que quiser.</li>
+      <li>Clique em <span class="bt">Exportar Excel</span>. O botão mostra quantos pedidos vão sair.</li>
+    </ol>
+    <p>O arquivo sai com o que está na tela, na mesma ordem, em três abas: <b>Pedidos</b> (um por linha), <b>Linhas</b> (cada item) e <b>Filtros</b> (o que foi aplicado, quem exportou e quando).</p>
+    <p class="dica">Na aba "Agotados s/ parcial" o Excel traz só os pedidos travados; na aba "m³ por estado", só os Publicado.</p>
+  </section>
+
+  <section class="sec" id="duvidas">
+    <h2><span class="n">8</span>Dúvidas comuns</h2>
+    <table>
+      <tr><th>Situação</th><th>O que fazer</th></tr>
+      <tr><td>"Nenhuma carteira carregada"</td><td>O setor de Carteira ainda não carregou as planilhas do dia. A tela atualiza sozinha quando carregarem.</td></tr>
+      <tr><td>Não vejo o botão de carregar</td><td>Seu perfil é Consulta. Peça ao setor de Carteira.</td></tr>
+      <tr><td>Tela estranha ou desatualizada</td><td>Aperte <kbd>Ctrl</kbd> + <kbd>F5</kbd>.</td></tr>
+      <tr><td>"Sem permissão para esta ação"</td><td>Saia e entre de novo. Se continuar, fale com o administrador.</td></tr>
+      <tr><td><b style="color:var(--st-agend)">!</b> ao lado do m³</td><td>Volume do produto cadastrado errado no sistema. Avise quem cuida do cadastro.</td></tr>
+      <tr><td>Prefere fundo escuro</td><td>Use o botão sol/lua no topo.</td></tr>
+    </table>
+  </section>
+</main>
+
+<footer class="rodape">
+  <span>Controle de Carteira</span><span class="rodape-sep">•</span>
+  <span>Desenvolvido por <strong>Maycow Grummt</strong></span><span class="rodape-sep">•</span>
+  <span>Darnel Group © 2026</span>
+</footer>
+</body>
+</html>
