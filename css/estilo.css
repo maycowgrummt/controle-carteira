@@ -170,6 +170,7 @@ main{padding:20px;max-width:1800px;margin:0 auto;width:100%;animation:surgir .25
 .busca input{width:100%;padding-left:36px}
 .chk{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--texto-2);cursor:pointer;user-select:none;font-weight:500}
 .spacer{flex:1}
+.cnt-ex{margin-left:4px;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.22);font-size:11.5px;font-weight:700}
 .periodo{display:inline-flex;align-items:center;gap:6px;padding:3px 4px 3px 10px;background:var(--superficie);border:1px solid var(--borda);border-radius:10px}
 .periodo:focus-within{border-color:var(--marca);box-shadow:0 0 0 3px color-mix(in srgb,var(--marca) 22%,transparent)}
 .periodo > .lucide{width:17px;height:17px;color:var(--marca)}

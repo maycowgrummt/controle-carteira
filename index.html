@@ -91,7 +91,7 @@
       </label>
     </div>
     <div class="topo-acoes">
-      <button class="btn-topo" id="btnExport" disabled title="Exportar para Excel o que está filtrado"><i data-lucide="download"></i><span class="tx-opc">Exportar</span></button>
+      <button class="btn-topo" id="btnExport" disabled title="Exportar para Excel o que está na tela (filtros, aba e ordem)"><i data-lucide="download"></i><span class="tx-opc">Exportar</span></button>
       <button class="btn-topo perigo" id="btnExcluir" disabled title="Apaga os dados carregados para carregar novamente"><i data-lucide="trash-2"></i><span class="tx-opc">Excluir dados</span></button>
       <button class="btn-topo" id="btnUsers" hidden title="Usuários"><i data-lucide="users"></i></button>
       <button type="button" class="tema-switch" data-acao="tema" role="switch" aria-label="Modo escuro"></button>
@@ -142,6 +142,11 @@
         <select id="fEstado"><option value="">Estado: todos</option></select>
         <select id="fWms"><option value="">Status WMS: todos</option></select>
         <select id="fGestao"><option value="">Status gestão: todos</option></select>
+        <select id="fAtraso">
+          <option value="">Atraso: todos</option>
+          <option value="sim">Só atrasados</option>
+          <option value="nao">Só em dia</option>
+        </select>
         <div class="periodo" title="Filtrar por período">
           <i data-lucide="calendar-range"></i>
           <select id="fDataCampo" aria-label="Qual data filtrar">
@@ -156,6 +161,7 @@
         <label class="chk"><input type="checkbox" id="fVolSusp" checked> Ignorar volumes suspeitos no m³</label>
         <span class="spacer"></span>
         <button id="btnLimpar" class="btn sm"><i data-lucide="filter-x"></i>Limpar filtros</button>
+        <button id="btnExportFiltro" class="btn sm primary" disabled><i data-lucide="file-down"></i>Exportar Excel</button>
       </section>
 
       <section class="tab" id="tab-resumo"></section>

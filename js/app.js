@@ -224,6 +224,7 @@ function montarFiltros() {
   opcoes('#fWms', uniq('wms'), 'Status WMS');
   const g = $('#fGestao'), atual = g.value;
   g.innerHTML = '<option value="">Status gestão: todos</option>' +
+    '<option value="AGOTADOS">Agotado (todos: aceita e não aceita parcial)</option>' +
     ORDEM.map(k => `<option value="${k}">${STATUS[k].nome}</option>`).join('');
   g.value = atual;
 }
@@ -234,7 +235,10 @@ function limitesPeriodo() {
 }
 function aplicarFiltros() {
   const u = $('#fUnidade').value, c = $('#fCanal').value, e = $('#fEstado').value,
-        w = $('#fWms').value, g = $('#fGestao').value, b = norm($('#fBusca').value);
+        w = $('#fWms').value, g = $('#fGestao').value, b = norm($('#fBusca').value),
+        atr = $('#fAtraso').value;
+  const noStatus = l => !g || (g === 'AGOTADOS' ? l.tags.includes('AG') || l.tags.includes('AGNP') : l.tags.includes(g));
+  const noAtraso = l => !atr || (atr === 'sim' ? l.diasAtraso > 0 : l.diasAtraso <= 0);
   // O período compara só o dia (AAAA-MM-DD) e ignora a hora.
   const campo = $('#fDataCampo').value, de = $('#fDataDe').value, ate = $('#fDataAte').value;
   const noPeriodo = l => {
@@ -244,7 +248,7 @@ function aplicarFiltros() {
   };
   FILTRADAS = LINHAS.filter(l =>
     (!u || l.unidade === u) && (!c || l.canal === c) && (!e || l.estado === e) &&
-    (!w || l.wms === w) && (!g || l.tags.includes(g)) && noPeriodo(l) &&
+    (!w || l.wms === w) && noStatus(l) && noAtraso(l) && noPeriodo(l) &&
     (!b || norm(`${l.pedido} ${l.cliente} ${l.nome} ${l.produto} ${l.cidade} ${l.rep}`).includes(b)));
 }
 const volConta = l => ($('#fVolSusp').checked && l.volSuspeito) ? 0 : l.vol;
@@ -288,6 +292,10 @@ function render(manterRolagem = false) {
   const depois = pos && document.querySelector(sel);
   if (depois) [depois.scrollTop, depois.scrollLeft] = pos;
   ajustarAltura();
+  const ex = linhasParaExportar(), nPed = new Set(ex.map(l => l.pedido)).size;
+  $('#btnExportFiltro').innerHTML = `${icone('file-down')}Exportar Excel <span class="cnt-ex">${fmt(nPed)} ped.</span>`;
+  $('#btnExportFiltro').disabled = !ex.length;
+  $('#btnExportFiltro').title = `Baixa em Excel os ${fmt(nPed)} pedidos (${fmt(ex.length)} linhas) que aparecem com os filtros atuais`;
 }
 
 // A tabela de pedidos rola por dentro. A altura sai do tamanho da janela, assim o cabeçalho
@@ -412,11 +420,16 @@ const COLS = [
   ['dataEntrega', 'Entrega'], ['diasAtraso', 'Atraso (d)', 1], ['nLinhas', 'Linhas', 1], ['nAgot', 'Agot.', 1],
   ['vol', 'm³', 1], ['valor', 'Valor pend.', 1],
 ];
-function tabelaPedidos(peds, expandirTudo) {
+// Ordena os pedidos pela coluna clicada na tabela. A exportação usa a mesma ordem.
+function ordenarPedidos(peds) {
   const { col, dir } = ordenacao;
   const val = p => col === 'nLinhas' ? p.linhas.length : col === 'status' ? ORDEM.indexOf(p.status)
     : col === 'wms' ? [...p.wms].join() : p[col] instanceof Date ? p[col].getTime() : p[col] ?? '';
-  peds.sort((a, b) => { const x = val(a), y = val(b); return (x > y ? 1 : x < y ? -1 : 0) * dir; });
+  return peds.sort((a, b) => { const x = val(a), y = val(b); return (x > y ? 1 : x < y ? -1 : 0) * dir; });
+}
+function tabelaPedidos(peds, expandirTudo) {
+  const { col, dir } = ordenacao;
+  ordenarPedidos(peds);
 
   const LIM = 400;
   const corpo = peds.slice(0, LIM).map(p => {
@@ -472,23 +485,94 @@ function trocarAba(t) {
 }
 
 // ===================== EXPORTAÇÃO =====================
+// Exporta o que está na tela: filtros, aba aberta e ordem da tabela.
+// Na aba "Agotados s/ parcial" saem só os pedidos travados; na aba m³, só as linhas Publicado.
+function linhasParaExportar() {
+  if (tabAtual === 'agotados') return FILTRADAS.filter(l => l.tags.includes('AGNP'));
+  if (tabAtual === 'm3') return FILTRADAS.filter(l => l.wms === 'Publicado');
+  return FILTRADAS;
+}
+
+// Lista os filtros aplicados, para a aba "Filtros" do Excel e para o nome do arquivo.
+function filtrosAtivos() {
+  const f = [];
+  const txt = s => $(s).selectedOptions[0].textContent;
+  const aba = { resumo: 'Resumo por status', agotados: 'Agotados s/ parcial', m3: 'm³ por estado (Publicado)', pedidos: 'Pedidos' }[tabAtual];
+  if (tabAtual === 'agotados' || tabAtual === 'm3') f.push(['Aba', aba]);
+  if ($('#fBusca').value.trim()) f.push(['Busca', $('#fBusca').value.trim()]);
+  [['#fUnidade', 'Unidade'], ['#fCanal', 'Canal'], ['#fEstado', 'Estado'], ['#fWms', 'Status WMS']]
+    .forEach(([sel, nome]) => { if ($(sel).value) f.push([nome, $(sel).value]); });
+  if ($('#fGestao').value) f.push(['Status gestão', txt('#fGestao')]);
+  if ($('#fAtraso').value) f.push(['Atraso', txt('#fAtraso')]);
+  const de = $('#fDataDe').value, ate = $('#fDataAte').value;
+  const br = v => v.split('-').reverse().join('/');
+  if (de || ate) f.push([txt('#fDataCampo'), de && ate ? `${br(de)} até ${br(ate)}` : de ? `a partir de ${br(de)}` : `até ${br(ate)}`]);
+  return f;
+}
+
 function exportar() {
-  const rows = FILTRADAS.map(l => ({
+  const linhas = linhasParaExportar();
+  if (!linhas.length) return toast('Nenhum pedido com os filtros atuais.', true);
+  const peds = ordenarPedidos(agruparPedidos(linhas));
+  const dataXl = d => d || '';
+
+  const abaPedidos = peds.map(p => ({
+    Pedido: p.pedido, Cliente: p.cliente, Nome: p.nome, UF: p.estado, Cidade: p.cidade, Canal: p.canal,
+    Representante: p.rep, Unidade: p.unidade, 'Aceita parcial': p.parcial ? 'Sim' : 'Não',
+    'Status gestão': STATUS[p.status].nome,
+    'Outras regras': [...p.tags].filter(t => t !== p.status).map(t => STATUS[t].nome).join(' | '),
+    'Status WMS': [...p.wms].join(', '),
+    Cita: p.cita || (p.precisaAgenda ? 'SEM CITA' : ''), 'Data entrega': dataXl(p.dataEntrega),
+    'Dias atraso': p.diasAtraso, Linhas: p.linhas.length, 'Linhas agotadas': p.nAgot,
+    'Volume m³': +p.vol.toFixed(3), 'Peso kg': +p.peso.toFixed(1), 'Valor pendente': +p.valor.toFixed(2),
+  }));
+
+  const abaLinhas = peds.flatMap(p => p.linhas).map(l => ({
     Pedido: l.pedido, Linha: l.linha, 'Status gestão': STATUS[l.status].nome,
     'Todas as regras': l.tags.map(t => STATUS[t].nome).join(' | '),
-    Cliente: l.cliente, Nome: l.nome, 'Aceita parcial': l.parcial ? 'Y' : 'N', Canal: l.canal,
-    Representante: l.rep, Estado: l.estado, Cidade: l.cidade, Frete: l.frete, Unidade: l.unidade,
-    'Data entrega': l.dataEntrega, 'Status entrega': l.statusEntrega, 'Dias atraso': l.diasAtraso,
+    Cliente: l.cliente, Nome: l.nome, 'Aceita parcial': l.parcial ? 'Sim' : 'Não', Canal: l.canal,
+    Representante: l.rep, UF: l.estado, Cidade: l.cidade, Frete: l.frete, Unidade: l.unidade,
+    'Data pedido': dataXl(l.dataPedido), 'Data entrega': dataXl(l.dataEntrega),
+    'Status entrega': l.statusEntrega, 'Dias atraso': l.diasAtraso,
     Produto: l.produto, UM: l.um, 'Qtd pedido': l.qPed, 'Qtd enviada': l.qEnv, Backorder: l.backorder,
     Disponível: l.dispo, Saldo: l.saldo, Agotado: l.agotado ? 'AGOTADO' : '',
-    'Status WMS': l.wms, 'Status PS': l.statusPS, 'Cita': l.cita || (l.precisaAgenda ? 'SEM_CITA' : ''),
-    'Precisa agenda': l.precisaAgenda ? 'SIM' : '', 'Retenção pedido': l.retPed, 'Retenção linha': l.retLin,
-    'Volume m³': l.vol, 'Volume suspeito': l.volSuspeito ? 'SIM' : '', 'Peso kg': l.peso, 'Valor pendente': l.valorPend,
+    'Status WMS': l.wms, 'Status PS': l.statusPS, Cita: l.cita || (l.precisaAgenda ? 'SEM CITA' : ''),
+    'Precisa agenda': l.precisaAgenda ? 'Sim' : '', 'Retenção pedido': l.retPed, 'Retenção linha': l.retLin,
+    'Volume m³': l.vol, 'Volume suspeito': l.volSuspeito ? 'Sim' : '', 'Peso kg': l.peso,
+    'Valor pendente': +l.valorPend.toFixed(2),
   }));
+
+  const filtros = filtrosAtivos();
+  const em = new Date();
+  const abaFiltros = [
+    ['Exportado em', `${em.toLocaleDateString('pt-BR')} ${em.toTimeString().slice(0, 5)}`],
+    ['Exportado por', SESSAO.perfil?.nome || ''],
+    ['Carteira carregada', $('#infoCarga').textContent.trim()],
+    ['Pedidos', peds.length], ['Linhas', abaLinhas.length],
+    ['Ordenado por', `${(COLS.find(c => c[0] === ordenacao.col) || [, ordenacao.col])[1]} (${ordenacao.dir > 0 ? 'crescente' : 'decrescente'})`],
+    [], ['Filtro', 'Valor'],
+    ...(filtros.length ? filtros : [['(nenhum)', 'carteira inteira']]),
+  ];
+
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Linhas');
-  const d = new Date();
-  XLSX.writeFile(wb, `carteira_filtrada_${d.toISOString().slice(0, 10)}.xlsx`);
+  const folha = (rows, larguras) => {
+    const ws = XLSX.utils.json_to_sheet(rows, { dateNF: 'dd/mm/yyyy' });
+    ws['!cols'] = Object.keys(rows[0]).map(k => ({ wch: larguras[k] || Math.max(10, k.length + 2) }));
+    ws['!autofilter'] = { ref: ws['!ref'] };
+    return ws;
+  };
+  const larg = { Nome: 38, Cidade: 20, Representante: 24, 'Status gestão': 26, 'Outras regras': 34, 'Todas as regras': 40, Produto: 18 };
+  XLSX.utils.book_append_sheet(wb, folha(abaPedidos, larg), 'Pedidos');
+  XLSX.utils.book_append_sheet(wb, folha(abaLinhas, larg), 'Linhas');
+  const wf = XLSX.utils.aoa_to_sheet(abaFiltros); wf['!cols'] = [{ wch: 22 }, { wch: 60 }];
+  XLSX.utils.book_append_sheet(wb, wf, 'Filtros');
+
+  // nome do arquivo com os filtros principais, ex.: carteira_Agotado_RS_2026-12-08.xlsx
+  const partes = filtros.filter(([k]) => k !== 'Busca').map(([, v]) => v.split(' (')[0])
+    .map(v => v.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, ''))
+    .filter(Boolean).slice(0, 4);
+  XLSX.writeFile(wb, `carteira_${partes.length ? partes.join('_') + '_' : ''}${diaISO(em)}.xlsx`);
+  toast(`Exportados ${fmt(peds.length)} pedidos (${fmt(abaLinhas.length)} linhas)`);
 }
 
 // ===================== EVENTOS =====================
@@ -497,11 +581,12 @@ $('#fileAgenda').onchange = e => receberArquivos([...e.target.files]).finally(()
 $('#fileAmbos').onchange = e => receberArquivos([...e.target.files]).finally(() => e.target.value = '');
 $('#btnExcluir').onclick = excluirDados;
 $('#btnExport').onclick = exportar;
-['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fVolSusp', '#fDataDe', '#fDataAte'].forEach(s => $(s).onchange = render);
+$('#btnExportFiltro').onclick = exportar;
+['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fAtraso', '#fVolSusp', '#fDataDe', '#fDataAte'].forEach(s => $(s).onchange = render);
 $('#fDataCampo').onchange = () => { limitesPeriodo(); render(); };
 let tBusca; $('#fBusca').oninput = () => { clearTimeout(tBusca); tBusca = setTimeout(render, 200); };
 $('#btnLimpar').onclick = () => {
-  ['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fBusca', '#fDataDe', '#fDataAte'].forEach(s => $(s).value = '');
+  ['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fAtraso', '#fBusca', '#fDataDe', '#fDataAte'].forEach(s => $(s).value = '');
   render();
 };
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => trocarAba(b.dataset.tab));
