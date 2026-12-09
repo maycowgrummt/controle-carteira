@@ -396,6 +396,10 @@ table.users .avatar{margin-right:8px;width:26px;height:26px;font-size:10px;box-s
 .an-g-d{font-size:11px;fill:var(--texto-3)}
 .an-filtros{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
 .an-busca{margin-left:auto;min-width:240px}
+.an-sps{font-weight:600;font-size:13px;padding:6px 10px}
+.an-sps.on{border-color:var(--marca);background:var(--marca-suave);color:var(--marca-forte)}
+.an-mot-bloco li[data-sps]{cursor:pointer}
+.an-mot-bloco li[data-sps]:hover{color:var(--texto);text-decoration:underline}
 .an-tab td{vertical-align:top}
 .an-tab td.cli{max-width:150px}
 .an-obs{white-space:normal!important;min-width:190px;max-width:260px;color:var(--texto-2);font-size:12px}

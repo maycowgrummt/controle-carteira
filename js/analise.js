@@ -12,7 +12,7 @@
 "use strict";
 
 let BI_LIDO = null;   // planilha do BI lida e ainda não salva
-const ANALISE = { dias: [], doc: null, docVersao: '', filtro: 'todos', busca: '', unsub: null };
+const ANALISE = { dias: [], doc: null, docVersao: '', filtro: 'todos', busca: '', sps: '', unsub: null };
 
 const hojeISO = () => diaISO(new Date());
 const diasEntre = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
@@ -113,8 +113,8 @@ function motivoPS(sps) {
   const k = sps <= 20 ? 'com' : sps >= 30 ? 'log' : 'out';
   return { k, nome: MOTIVOS_PS[k], sps };
 }
-const motivoPSHtml = m => m
-  ? `<span class="an-mot ${m.k}" title="StatusPS ${fmt(m.sps)}: ${m.k === 'com' ? 'até 20 é motivo comercial' : m.k === 'log' ? '30 ou mais é motivo logístico' : 'fora das faixas comercial e logística'}">${m.nome} <small>${fmt(m.sps)}</small></span>`
+const motivoPSHtml = (m, daCarteira) => m
+  ? `<span class="an-mot ${m.k}" title="${daCarteira ? 'StatusPS puxado da PS × WMS (carteira). ' : ''}StatusPS ${fmt(m.sps)}: ${m.k === 'com' ? 'até 20 é motivo comercial' : m.k === 'log' ? '30 ou mais é motivo logístico' : 'fora das faixas comercial e logística'}">${m.nome} <small>${fmt(m.sps)}</small></span>`
   : '<span class="muted" title="Sem StatusPS: o pedido não está na PS × WMS carregada">—</span>';
 
 // Atraso de um pedido em cada fonte, no dia do retrato.
@@ -391,8 +391,8 @@ function painelMotivos(c) {
     <p class="note" style="margin:0">A planilha carregada não traz o StatusPS. Carregue a Pedidos Abertos de novo para ver o motivo.</p></div>`;
   const a = F.resumoAnt, diaAnt = F.ant?.dia, total = m.comercial + m.logistico + m.outros;
   const codigos = k => Object.entries(m.porStatus).filter(([n]) => motivoPS(+n).k === k).sort((x, y) => x[0] - y[0])
-    .map(([n, q]) => `<li>StatusPS <b>${fmt(+n)}</b>: ${fmt(q)} ${q === 1 ? 'pedido' : 'pedidos'}</li>`).join('');
-  const bloco = (k, campo, regra) => `<div class="an-mot-bloco ${k}" data-filtro="mot-${k}" title="Ver só estes pedidos na lista">
+    .map(([n, q]) => `<li data-sps="=${n}" title="Ver só o StatusPS ${n}">StatusPS <b>${fmt(+n)}</b>: ${fmt(q)} ${q === 1 ? 'pedido' : 'pedidos'}</li>`).join('');
+  const bloco = (k, campo, regra) => `<div class="an-mot-bloco ${k}" data-sps="${k}" title="Ver só estes pedidos na lista">
       <div class="an-mot-t">${MOTIVOS_PS[k]}<span>${regra}</span></div>
       <div class="an-mot-n"><b>${fmt(m[campo])}</b><span>pedidos · ${total ? Math.round(m[campo] / total * 100) : 0}%</span>${deltaHtml(m[campo], a?.[campo], diaAnt)}</div>
       <div class="an-mot-atr"><b class="late">${fmt(m[campo + 'Atr'])}</b> atrasados</div>
@@ -403,6 +403,8 @@ function painelMotivos(c) {
       ${bloco('com', 'comercial', 'StatusPS até 20')}
       ${bloco('log', 'logistico', 'StatusPS 30 ou mais')}
     </div>
+    ${(() => { const q = Object.entries(m.porStatus).filter(([n]) => +n >= 40).reduce((t, [, v]) => t + v, 0);
+      return `<p class="an-texto" style="margin:10px 0 0"><button class="btn sm" data-sps="ge40">${icone('filter')}StatusPS 40 ou mais: <b>${fmt(q)}</b> ${q === 1 ? 'pedido' : 'pedidos'}</button></p>`; })()}
     ${m.outros ? `<p class="note" style="margin:8px 0 0">${fmt(m.outros)} pedidos com StatusPS entre 21 e 29, fora das duas faixas.</p>` : ''}
     <p class="an-regra">${icone('info')}Vem da coluna StatusPS da planilha Pedidos Abertos (People). Só a PS × WMS tem essa coluna; para os pedidos que estão só no BI, a lista mostra o StatusPS que o pedido tem na carteira.</p>
   </div>`;
@@ -461,8 +463,6 @@ const FILTROS_ANALISE = {
   ambos: ['Nas duas', i => i.fonte === 'ambos'],
   'so-ps': ['Só PS × WMS', i => i.fonte === 'ps'],
   'so-bi': ['Só BI', i => i.fonte === 'bi'],
-  'mot-com': ['Comercial', i => i.mot?.k === 'com'],
-  'mot-log': ['Logístico', i => i.mot?.k === 'log'],
   atrasados: ['Atrasados', i => i.aPS?.tipo === 'atrasado' || (i.aBI && i.aBI.tipo !== 'prazo')],
   diferenca: ['Com diferença', i => !!i.motivoCurto],
   novos: ['Entraram hoje', i => i.novoPS || i.novoBI],
@@ -477,10 +477,35 @@ const filtroExtra = {
 const NOME_FILTRO_EXTRA = { ps: 'Em análise na PS × WMS', bi: 'Em análise no BI', 'atr-ps': 'Atrasados na PS × WMS', 'atr-bi': 'Atrasados no BI',
   'ent-ps': 'Entraram na PS × WMS', 'ent-bi': 'Entraram no BI', 'cont-ps': 'Continuam na PS × WMS', 'cont-bi': 'Continuam no BI' };
 
+// Filtro por StatusPS. Vale para os pedidos do BI também: o StatusPS vem da PS × WMS (carteira).
+//   com = até 20, log = 30 ou mais, ge40 = 40 ou mais, =N = só aquele código, sem = pedido sem StatusPS
+function filtroSPS(i) {
+  const v = ANALISE.sps, n = i.mot?.sps;
+  if (!v) return true;
+  if (v === 'sem') return n == null;
+  if (n == null) return false;
+  if (v === 'com') return n <= 20;
+  if (v === 'log') return n >= 30;
+  if (v === 'ge40') return n >= 40;
+  return n === +v.slice(1);
+}
+function nomeFiltroSPS(v = ANALISE.sps) {
+  return !v ? '' : v === 'com' ? 'Comercial (StatusPS até 20)' : v === 'log' ? 'Logístico (StatusPS 30 ou mais)'
+    : v === 'ge40' ? 'StatusPS 40 ou mais' : v === 'sem' ? 'Sem StatusPS' : `StatusPS ${v.slice(1)}`;
+}
+
 function itensFiltrados(c) {
   const f = ANALISE.filtro, b = norm(ANALISE.busca);
   const fn = FILTROS_ANALISE[f]?.[1] || filtroExtra[f] || (() => true);
-  return c.itens.filter(i => fn(i) && (!b || norm(`${i.pedido} ${i.nome} ${i.cid} ${i.canal} ${i.uf} ${i.mot?.nome || ''}`).includes(b)));
+  return c.itens.filter(i => fn(i) && filtroSPS(i) && (!b || norm(`${i.pedido} ${i.nome} ${i.cid} ${i.canal} ${i.uf} ${i.mot?.nome || ''}`).includes(b)));
+}
+
+function seletorSPS(c) {
+  const codigos = [...new Set(c.itens.map(i => i.mot?.sps).filter(n => n != null))].sort((a, b) => a - b);
+  const ops = [['', 'StatusPS: todos'], ['com', 'StatusPS: comercial (até 20)'], ['log', 'StatusPS: logístico (30 ou mais)'], ['ge40', 'StatusPS: 40 ou mais'],
+    ...codigos.map(n => ['=' + n, `StatusPS: só ${fmt(n)}`]), ...(c.itens.some(i => !i.mot) ? [['sem', 'Sem StatusPS']] : [])];
+  if (ANALISE.sps && !ops.some(([v]) => v === ANALISE.sps)) ops.push([ANALISE.sps, nomeFiltroSPS()]);
+  return `<select id="anSps" class="an-sps ${ANALISE.sps ? 'on' : ''}" title="Filtrar pelo StatusPS (o do BI vem da PS × WMS)">${ops.map(([v, n]) => `<option value="${v}" ${ANALISE.sps === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
 }
 
 function tabelaAnalise(c) {
@@ -489,7 +514,7 @@ function tabelaAnalise(c) {
     + (filtroExtra[ANALISE.filtro] ? `<button class="chip on" data-filtro="todos" title="Tirar este filtro">${NOME_FILTRO_EXTRA[ANALISE.filtro]} ✕</button>` : '');
   const linhas = lista.map(i => `<tr>
     <td><b>${esc(i.pedido)}</b>${i.novoPS || i.novoBI ? ' <span class="an-novo" title="Entrou em análise desde o dia anterior">novo</span>' : ''}</td>
-    <td class="cli" title="${esc(i.nome)}">${esc(i.nome)}</td><td>${motivoPSHtml(i.mot)}</td><td>${esc(i.canal)}</td><td>${esc(i.uf)}</td><td>${esc(i.frete)}</td>
+    <td class="cli" title="${esc(i.nome)}">${esc(i.nome)}</td><td>${motivoPSHtml(i.mot, !i.ps)}</td><td>${esc(i.canal)}</td><td>${esc(i.uf)}</td><td>${esc(i.frete)}</td>
     <td>${c.ctx.psCarregado ? (i.ps ? '<span class="an-sim" style="--c:var(--fonte-ps)">sim</span>' : `<span class="muted">${esc(c.ctx.psTodos[i.pedido]?.[0] || 'não está')}</span>`) : '<span class="muted">não carregada</span>'}</td>
     <td>${c.ctx.biCarregado ? (i.bi ? '<span class="an-sim" style="--c:var(--fonte-bi)">sim</span>' : `<span class="muted">${esc(c.ctx.biTodos[i.pedido]?.[0] || 'não está')}</span>`) : '<span class="muted">não carregado</span>'}</td>
     <td>${i.ps ? atrasoHtml(i.aPS, true) : '<span class="muted">—</span>'}</td>
@@ -500,8 +525,8 @@ function tabelaAnalise(c) {
     <td class="num">${i.ps ? brl(i.ps.valor) : '<span class="muted">—</span>'}</td>
     <td class="an-obs">${esc(i.motivo)}</td></tr>`).join('');
   return `<div class="panel" id="anLista"><h2>${icone('list')}Pedidos em análise · ${brData(c.dia)}</h2>
-    <div class="an-filtros">${chips}<div class="busca an-busca">${icone('search')}<input id="anBusca" type="search" placeholder="Buscar pedido, cliente, cidade…" value="${esc(ANALISE.busca)}"></div></div>
-    <div class="note" style="margin:0 0 8px">${fmt(lista.length)} de ${fmt(c.itens.length)} pedidos · ordenados pelo maior atraso</div>
+    <div class="an-filtros">${chips}${seletorSPS(c)}<div class="busca an-busca">${icone('search')}<input id="anBusca" type="search" placeholder="Buscar pedido, cliente, cidade…" value="${esc(ANALISE.busca)}"></div></div>
+    <div class="note" style="margin:0 0 8px">${fmt(lista.length)} de ${fmt(c.itens.length)} pedidos${ANALISE.sps ? ` · ${esc(nomeFiltroSPS())}` : ''} · ordenados pelo maior atraso</div>
     <div class="wrap an-rolagem"><table class="ped an-tab"><thead><tr>
       <th>Pedido</th><th>Cliente</th><th title="StatusPS do People: até 20 comercial, 30 ou mais logístico">Motivo</th><th>Canal</th><th>UF</th><th>Frete</th><th>PS × WMS</th><th>BI</th>
       <th>Atraso PS × WMS</th><th>Atraso BI</th><th>Data-limite</th><th>Em análise desde</th><th class="num">Linhas</th><th class="num">Valor pend.</th><th>Observação</th>
@@ -542,6 +567,12 @@ function renderAnalise() {
     ANALISE.filtro = b.dataset.filtro; render(true);
     if (!b.classList.contains('chip')) $('#anLista')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+  el.querySelectorAll('[data-sps]').forEach(b => b.onclick = ev => {
+    ev.stopPropagation();
+    ANALISE.sps = b.dataset.sps; render(true);
+    $('#anLista')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('#anSps') && ($('#anSps').onchange = e => { ANALISE.sps = e.target.value; render(true); });
   const busca = $('#anBusca');
   if (busca) {
     let t; busca.oninput = () => { clearTimeout(t); t = setTimeout(() => { ANALISE.busca = busca.value; render(true); const n = $('#anBusca'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
@@ -592,7 +623,7 @@ function exportarAnalise() {
     ['Regra de atraso'],
     ['PS × WMS', 'StatusEntrega_Transit = "Atrasado" (compara data e hora). Quem vence hoje ainda conta como no prazo.'],
     ['BI', 'Data-limite até o dia, inclusive. Quem vence hoje já conta como atrasado.'], [],
-    ['Filtro da lista', (FILTROS_ANALISE[ANALISE.filtro]?.[0] || NOME_FILTRO_EXTRA[ANALISE.filtro] || 'Todos') + (ANALISE.busca ? ` · busca "${ANALISE.busca}"` : '')],
+    ['Filtro da lista', (FILTROS_ANALISE[ANALISE.filtro]?.[0] || NOME_FILTRO_EXTRA[ANALISE.filtro] || 'Todos') + (ANALISE.sps ? ` · ${nomeFiltroSPS()}` : '') + (ANALISE.busca ? ` · busca "${ANALISE.busca}"` : '')],
     [], ['Filtros do BI (do próprio arquivo)'], ...String(c.bi?.filtros || '').split('\n').filter(Boolean).map(l => ['', l]),
   ];
   const wb = XLSX.utils.book_new();
