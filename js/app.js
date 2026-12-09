@@ -120,33 +120,53 @@ async function carregarArquivo(file) {
     }
     NOME_AG = file.name; $('#lblAgenda').textContent = file.name; return 'agenda';
   }
+  const bi = lerBI(wb);   // js/analise.js
+  if (bi) { BI_LIDO = { ...bi, nome: file.name }; return 'bi'; }
   throw new Error(`"${file.name}" não parece nenhuma das planilhas esperadas.`);
 }
 
 // Só os perfis Administrador e Carteira carregam planilhas. Depois de ler os arquivos,
 // envia a carteira para o Firebase e todos os usuários passam a ver a mesma versão.
 // Se o envio falhar, a tela volta para a carteira que estava antes.
+// A planilha do BI (Linhas Pedido) vai para a aba Pedidos em análise; a carteira carregada
+// também atualiza o retrato do dia dessa aba.
 async function receberArquivos(files) {
   const st = $('#dropStatus');
   if (!files.length) return;
   if (!podeAtualizar()) { toast('Seu perfil é só de consulta: quem carrega as planilhas é o perfil Carteira ou Administrador.', true); return; }
   const antes = { PEDIDOS_RAW, AGENDA, NOME_PED, NOME_AG };
-  let leu = false;
+  let leuCarteira = false, bi = null, carteiraNova = false;
+  BI_LIDO = null;
   for (const f of files) {
-    try { await carregarArquivo(f); leu = true; } catch (e) { st.textContent = e.message; toast(e.message, true); }
+    try { if ((await carregarArquivo(f)) === 'bi') bi = BI_LIDO; else leuCarteira = true; }
+    catch (e) { st.textContent = e.message; toast(e.message, true); }
   }
-  if (!leu) return;
-  if (!PEDIDOS_RAW) { st.textContent = 'Falta a planilha de Pedidos Abertos.'; return; }
+  if (leuCarteira && !PEDIDOS_RAW) { st.textContent = 'Falta a planilha de Pedidos Abertos.'; ({ AGENDA, NOME_AG } = antes); leuCarteira = false; }
+  if (leuCarteira) {
+    try {
+      await enviarNuvem();
+      processar();
+      carteiraNova = true;
+      toast('Carteira atualizada para todos os usuários');
+    } catch (e) {
+      console.error(e);
+      ({ PEDIDOS_RAW, AGENDA, NOME_PED, NOME_AG } = antes);
+      mostrarInfoCarga();
+      toast('Não foi possível enviar a carteira: ' + authMsg(e), true);
+    } finally { ocupado(false); }
+  }
+  if (!bi && !carteiraNova) return;
   try {
-    await enviarNuvem();
-    processar();
-    toast('Carteira atualizada para todos os usuários');
+    ocupado(true, 'Atualizando os pedidos em análise…');
+    await salvarAnalise({ ps: carteiraNova || cargaEhDeHoje(), psNova: carteiraNova, bi });
+    if (bi) {
+      toast(LINHAS.length ? 'Planilha do BI carregada' : 'Planilha do BI carregada. Carregue também a Pedidos Abertos para comparar.');
+      if (!$('#app').hidden) trocarAba('analise');
+    }
   } catch (e) {
     console.error(e);
-    ({ PEDIDOS_RAW, AGENDA, NOME_PED, NOME_AG } = antes);
-    mostrarInfoCarga();
-    toast('Não foi possível enviar a carteira: ' + authMsg(e), true);
-  } finally { ocupado(false); }
+    toast('Não foi possível salvar os pedidos em análise: ' + authMsg(e), true);
+  } finally { ocupado(false); BI_LIDO = null; }
 }
 
 // ===================== PROCESSAMENTO =====================
@@ -166,7 +186,7 @@ function processar() {
       canal: r.Canal || '', rep: r.Representante || '', estado: r.Estado || '', cidade: r.Cidade || '',
       frete: r.Frete || '', dataPedido: toDate(r.DataPedido), dataEntrega: toDate(r.DataEntrega),
       statusEntrega: r.StatusEntrega_Transit || r.StatusEntrega || '',
-      diasAtraso: num(r.DiasAtraso_Transit),
+      diasAtraso: num(r.DiasAtraso_Transit), limite: toDate(r.DataLimite_Transit), liberPed: toDate(r.DataLiberPed),
       produto: r.Produto || '', um: r.UnidadeMedida || '',
       qPed, qEnv: num(r.QuantidadeEnviada), backorder: back, dispo, saldo,
       agotado: saldo < 0,
@@ -305,7 +325,7 @@ function render(manterRolagem = false) {
   const pos = antes ? [antes.scrollTop, antes.scrollLeft] : null;
   aplicarFiltros();
   renderKpis();
-  ({ resumo: renderResumo, agotados: renderAgotados, m3: renderM3, pedidos: renderPedidos })[tabAtual]();
+  ({ resumo: renderResumo, agotados: renderAgotados, m3: renderM3, pedidos: renderPedidos, analise: renderAnalise })[tabAtual]();
   const depois = pos && document.querySelector(sel);
   if (depois) [depois.scrollTop, depois.scrollLeft] = pos;
   ajustarAltura();
@@ -498,6 +518,8 @@ function trocarAba(t) {
   tabAtual = t;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('.tab').forEach(s => s.hidden = s.id !== 'tab-' + t);
+  // a aba Pedidos em análise tem números e filtros próprios
+  $('#kpis').hidden = $('.toolbar').hidden = t === 'analise';
   render();
 }
 
@@ -529,6 +551,7 @@ function filtrosAtivos() {
 }
 
 function exportar() {
+  if (tabAtual === 'analise') return exportarAnalise();
   const linhas = linhasParaExportar();
   if (!linhas.length) return toast('Nenhum pedido com os filtros atuais.', true);
   const peds = ordenarPedidos(agruparPedidos(linhas));
@@ -653,4 +676,5 @@ function iniciarApp() {
   $('.arquivos').hidden = !pode;          // perfil Consulta não carrega planilhas
   $('#btnExcluir').hidden = !pode;
   ouvirNuvem();
+  ouvirAnalise();   // js/analise.js
 }

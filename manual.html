@@ -39,7 +39,7 @@
   <nav class="indice">
     <a href="#entrar">1. Entrar</a><a href="#carregar">2. Carregar planilhas</a><a href="#tela">3. A tela</a>
     <a href="#status">4. Status</a><a href="#filtros">5. Filtros</a><a href="#tabela">6. Tabela</a>
-    <a href="#exportar">7. Exportar</a><a href="#duvidas">8. Dúvidas</a>
+    <a href="#exportar">7. Exportar</a><a href="#analise">8. Pedidos em análise</a><a href="#duvidas">9. Dúvidas</a>
   </nav>
 
   <section class="sec" id="entrar">
@@ -123,8 +123,26 @@
     <p class="dica">Na aba "Agotados s/ parcial" o Excel traz só os pedidos travados; na aba "m³ por estado", só os Publicado.</p>
   </section>
 
+  <section class="sec" id="analise">
+    <h2><span class="n">8</span>Pedidos em análise</h2>
+    <p>Compara os pedidos com status WMS <b>Analise</b> em duas fontes: a <b>PS × WMS</b> (a mesma Pedidos Abertos da carteira) e o <b>BI</b> (planilha "Linhas Pedido"). As duas aparecem lado a lado, cada uma com sua cor.</p>
+    <ol>
+      <li>Na aba <b>Pedidos em análise</b>, clique em <span class="bt">Carregar planilhas</span> e escolha a <b>Linhas Pedido</b> do BI (só Carteira e Administrador). Se a Pedidos Abertos do dia já foi carregada, ela entra sozinha.</li>
+      <li>Faça isso todo dia. Cada dia fica salvo no histórico; carregar de novo no mesmo dia substitui o daquele dia.</li>
+    </ol>
+    <table>
+      <tr><th>Parte da tela</th><th>O que mostra</th></tr>
+      <tr><td>Cartões PS × WMS e BI</td><td>Em análise, atrasados, vencem hoje e no prazo, com a variação (▲ ▼) em relação ao dia anterior. Também quantos pedidos entraram, saíram e continuam em análise.</td></tr>
+      <tr><td>Lado a lado</td><td>Quantos estão nas duas fontes, só em uma e por quê. Também explica a diferença de atrasos entre BI e PS × WMS.</td></tr>
+      <tr><td>Evolução diária</td><td>Gráfico e tabela com os números de cada dia carregado.</td></tr>
+      <tr><td>Lista</td><td>Cada pedido, em qual fonte aparece, atraso nas duas, desde quando está em análise e a observação da diferença.</td></tr>
+      <tr><td>Saíram da análise</td><td>Pedidos que estavam em análise no dia anterior e onde estão agora.</td></tr>
+    </table>
+    <p class="dica">Atraso na PS × WMS segue a coluna StatusEntrega_Transit (compara data e hora). No BI, conta como atrasado o pedido com data-limite até hoje, inclusive. Por isso quem vence hoje aparece atrasado no BI e no prazo na PS × WMS.</p>
+  </section>
+
   <section class="sec" id="duvidas">
-    <h2><span class="n">8</span>Dúvidas comuns</h2>
+    <h2><span class="n">9</span>Dúvidas comuns</h2>
     <table>
       <tr><th>Situação</th><th>O que fazer</th></tr>
       <tr><td>"Nenhuma carteira carregada"</td><td>O setor de Carteira ainda não carregou as planilhas do dia. A tela atualiza sozinha quando carregarem.</td></tr>

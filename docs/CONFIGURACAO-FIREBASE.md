@@ -40,6 +40,11 @@ A `apiKey` que aparece em `js/config.js` pode ficar pública porque só identifi
 
 Ao carregar planilhas novas, o app grava a versão nova, aponta `carteira/atual` para ela e apaga a versão antiga. Quem estiver com o site aberto recebe a carteira nova na hora.
 
-O botão "Excluir dados" apaga a carteira para todos e só aparece para Administrador e Carteira.
+Pedidos em análise:
+
+- `analise/{AAAA-MM-DD}` guarda o retrato completo do dia (pedidos em análise e o status de todos os pedidos nas duas fontes).
+- `analiseDias/{AAAA-MM-DD}` guarda só os números e a lista de pedidos em análise, usados no histórico.
+
+O botão "Excluir dados" apaga a carteira para todos e só aparece para Administrador e Carteira. Ele não apaga o histórico de pedidos em análise.
 
 As regras de negócio (agotado, paletizados, agendamento etc.) são calculadas no navegador a partir desses dados, então mudar uma regra que use colunas já enviadas não exige carregar as planilhas de novo.

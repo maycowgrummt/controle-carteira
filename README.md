@@ -28,6 +28,14 @@ A ordem da tabela é a prioridade: o pedido fica com o primeiro status que se ap
 O m³ por estado considera só as linhas com Status WMS = Publicado.
 Linhas com menos de 1 kg por m³ são marcadas como volume suspeito (cadastro de volume errado no produto) e ficam fora da soma de m³, a não ser que a opção seja desmarcada nos filtros.
 
+## Pedidos em análise
+
+Aba que compara os pedidos com StatusWMS = Analise na PS × WMS e na planilha "Linhas Pedido" do BI, lado a lado, e guarda um retrato por dia para comparar com o dia anterior.
+
+- Atraso na PS × WMS: `StatusEntrega_Transit = Atrasado` (compara data e hora).
+- Atraso no BI: `Dta. Limite` até o dia, inclusive. Quem vence hoje aparece separado.
+- O BI é um recorte filtrado da carteira (os filtros vêm escritos no topo do arquivo). Por isso costuma ter menos pedidos em análise que a PS × WMS.
+
 ## Pastas
 
 ```
@@ -37,12 +45,14 @@ css/estilo.css      visual no padrão Corporativo Darnel
 js/config.js        dados do projeto Firebase e perfis
 js/nuvem.js         envio e leitura da carteira no Firestore
 js/app.js           leitura das planilhas, regras, filtros, tabelas e exportação
+js/analise.js       aba Pedidos em análise (PS × WMS × BI e histórico diário)
 js/auth.js          login, primeiro acesso e cadastro de usuários
 lib/                SheetJS (leitura de Excel) e ícones Lucide
 img/                logo e ícone da Darnel
 firestore.rules     regras de segurança do banco (publicar no console do Firebase)
 docs/               guia de configuração do Firebase
 planilhas/          cópias locais das planilhas; não vão para o GitHub
+pedidos análise/    exemplos da PS × WMS e do BI (Linhas Pedido); não vão para o GitHub
 ```
 
 O site é estático: não tem build nem servidor próprio. Para publicar uma alteração basta enviar para o GitHub (`git push`); o GitHub Pages atualiza o site em um ou dois minutos.

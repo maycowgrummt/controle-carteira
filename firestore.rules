@@ -48,6 +48,16 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Pedidos em análise: um retrato por dia (analise/{dia}) e o resumo usado no histórico (analiseDias/{dia}).
+    match /analise/{dia} {
+      allow read: if ativo();
+      allow write: if podeAtualizar();
+    }
+    match /analiseDias/{dia} {
+      allow read: if ativo();
+      allow write: if podeAtualizar();
+    }
+
     // Todo o resto fica fechado
   }
 }
