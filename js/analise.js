@@ -47,14 +47,16 @@ function lerBI(wb) {
 
 // ===================== RETRATOS DO DIA =====================
 // PS × WMS: sai das linhas da carteira já tratadas (LINHAS).
-// todos: { pedido: [statusWMS, diasAtraso, dataLimite, atrasado 0/1] } para todos os pedidos da planilha.
+// todos: { pedido: [statusWMS, diasAtraso, dataLimite, atrasado 0/1, StatusPS] } para todos os pedidos da planilha.
 function retratoPS() {
   const todos = {}, det = new Map();
   for (const l of LINHAS) {
     const lim = diaISO(l.limite), atr = norm(l.statusEntrega) === 'ATRASADO' ? 1 : 0;
     let t = todos[l.pedido];
-    if (!t) todos[l.pedido] = t = [l.wms, 0, lim, 0];
+    const sps = statusPSNum(l.statusPS);
+    if (!t) todos[l.pedido] = t = [l.wms, 0, lim, 0, sps];
     if (l.wms === 'Analise') t[0] = 'Analise';
+    if (sps != null && (t[4] == null || sps < t[4])) t[4] = sps;
     t[1] = Math.max(t[1], l.diasAtraso); if (atr) t[3] = 1;
     if (lim && (!t[2] || lim < t[2])) t[2] = lim;
     if (l.wms !== 'Analise') continue;
@@ -62,8 +64,9 @@ function retratoPS() {
     if (!p) det.set(l.pedido, p = {
       p: l.pedido, cli: l.cliente, nome: l.nome, canal: l.canal, uf: l.estado, cid: l.cidade, frete: l.frete,
       parcial: l.parcial, un: l.unidade, dped: diaISO(l.dataPedido), lib: diaISO(l.liberPed), ent: diaISO(l.dataEntrega), lim,
-      cita: l.cita ? diaISO(l.cita) : '', linhas: 0, agot: 0, valor: 0, peso: 0, vol: 0, dias: 0, atr: 0,
+      cita: l.cita ? diaISO(l.cita) : '', linhas: 0, agot: 0, valor: 0, peso: 0, vol: 0, dias: 0, atr: 0, sps: null,
     });
+    if (sps != null && (p.sps == null || sps < p.sps)) p.sps = sps;
     p.linhas++; if (l.agotado) p.agot++;
     p.valor += l.valorPend; p.peso += l.peso; p.vol += l.vol;
     p.dias = Math.max(p.dias, l.diasAtraso); if (atr) p.atr = 1;
@@ -97,6 +100,23 @@ function retratoBI(bi) {
   return { todos, analise: [...det.values()], filtros: bi.filtros };
 }
 
+// Motivo da análise pelo StatusPS do People: até 20 é comercial, 30 ou mais é logístico.
+// Se as linhas do pedido tiverem status diferentes, vale o menor (o comercial segura o pedido antes).
+function statusPSNum(v) {
+  if (v == null || String(v).trim() === '') return null;
+  const n = num(v);
+  return isFinite(n) ? n : null;
+}
+const MOTIVOS_PS = { com: 'Comercial', log: 'Logístico', out: 'Outro status' };
+function motivoPS(sps) {
+  if (sps == null) return null;
+  const k = sps <= 20 ? 'com' : sps >= 30 ? 'log' : 'out';
+  return { k, nome: MOTIVOS_PS[k], sps };
+}
+const motivoPSHtml = m => m
+  ? `<span class="an-mot ${m.k}" title="StatusPS ${fmt(m.sps)}: ${m.k === 'com' ? 'até 20 é motivo comercial' : m.k === 'log' ? '30 ou mais é motivo logístico' : 'fora das faixas comercial e logística'}">${m.nome} <small>${fmt(m.sps)}</small></span>`
+  : '<span class="muted" title="Sem StatusPS: o pedido não está na PS × WMS carregada">—</span>';
+
 // Atraso de um pedido em cada fonte, no dia do retrato.
 function atrasoPS(p, dia) {
   if (!p) return null;
@@ -123,7 +143,21 @@ function resumoFonte(f, r, dia) {
     venceHoje: hoje,
     noPrazo: at.filter(a => a.tipo === 'prazo').length,
     pedidosArquivo: Object.keys(r.todos).length,
+    ...(f === 'ps' ? resumoMotivos(r.analise, at) : {}),
   };
+}
+// Pedidos em análise na PS × WMS por motivo (comercial ou logístico), com os atrasados de cada um.
+function resumoMotivos(analise, at) {
+  const m = { comercial: 0, logistico: 0, outros: 0, comercialAtr: 0, logisticoAtr: 0, porStatus: {} };
+  analise.forEach((p, i) => {
+    const mo = motivoPS(p.sps);
+    if (!mo) return;
+    const campo = mo.k === 'com' ? 'comercial' : mo.k === 'log' ? 'logistico' : 'outros';
+    m[campo]++;
+    if (at[i].tipo === 'atrasado' && campo !== 'outros') m[campo + 'Atr']++;
+    m.porStatus[p.sps] = (m.porStatus[p.sps] || 0) + 1;
+  });
+  return m;
 }
 
 // ===================== SALVAR NO FIREBASE =====================
@@ -264,6 +298,7 @@ function calcularAnalise() {
     it.nome = it.ps?.nome || it.bi?.nome || ''; it.canal = it.ps?.canal || it.bi?.canal || '';
     it.uf = it.ps?.uf || it.bi?.uf || ''; it.cid = it.ps?.cid || it.bi?.cid || ''; it.frete = it.ps?.frete || it.bi?.frete || '';
     it.lim = it.ps?.lim || it.bi?.lim || '';
+    it.mot = motivoPS(it.ps ? it.ps.sps : ctx.psTodos[it.pedido]?.[4] ?? null);
     [it.motivoCurto, it.motivo] = motivo(it, dia, ctx);
     it.fonte = it.ps && it.bi ? 'ambos' : it.ps ? 'ps' : 'bi';
     it.novoPS = !!fontes.ps?.entraram.includes(it.pedido); it.novoBI = !!fontes.bi?.entraram.includes(it.pedido);
@@ -347,6 +382,32 @@ function cartaoFonte(f, c) {
   </div>`;
 }
 
+// Motivo da análise (StatusPS) na PS × WMS: comercial ou logístico.
+function painelMotivos(c) {
+  const F = c.fontes.ps;
+  if (!F) return '';
+  const m = resumoMotivos(F.r.analise, F.r.analise.map(p => atrasoPS(p, c.dia)));
+  if (!m.comercial && !m.logistico && !m.outros) return `<div class="panel"><h2>${icone('tags')}Motivo da análise (StatusPS)</h2>
+    <p class="note" style="margin:0">A planilha carregada não traz o StatusPS. Carregue a Pedidos Abertos de novo para ver o motivo.</p></div>`;
+  const a = F.resumoAnt, diaAnt = F.ant?.dia, total = m.comercial + m.logistico + m.outros;
+  const codigos = k => Object.entries(m.porStatus).filter(([n]) => motivoPS(+n).k === k).sort((x, y) => x[0] - y[0])
+    .map(([n, q]) => `<li>StatusPS <b>${fmt(+n)}</b>: ${fmt(q)} ${q === 1 ? 'pedido' : 'pedidos'}</li>`).join('');
+  const bloco = (k, campo, regra) => `<div class="an-mot-bloco ${k}" data-filtro="mot-${k}" title="Ver só estes pedidos na lista">
+      <div class="an-mot-t">${MOTIVOS_PS[k]}<span>${regra}</span></div>
+      <div class="an-mot-n"><b>${fmt(m[campo])}</b><span>pedidos · ${total ? Math.round(m[campo] / total * 100) : 0}%</span>${deltaHtml(m[campo], a?.[campo], diaAnt)}</div>
+      <div class="an-mot-atr"><b class="late">${fmt(m[campo + 'Atr'])}</b> atrasados</div>
+      <ul>${codigos(k)}</ul>
+    </div>`;
+  return `<div class="panel"><h2>${icone('tags')}Motivo da análise (StatusPS) · ${brData(c.dia)}</h2>
+    <div class="an-mot-grade">
+      ${bloco('com', 'comercial', 'StatusPS até 20')}
+      ${bloco('log', 'logistico', 'StatusPS 30 ou mais')}
+    </div>
+    ${m.outros ? `<p class="note" style="margin:8px 0 0">${fmt(m.outros)} pedidos com StatusPS entre 21 e 29, fora das duas faixas.</p>` : ''}
+    <p class="an-regra">${icone('info')}Vem da coluna StatusPS da planilha Pedidos Abertos (People). Só a PS × WMS tem essa coluna; para os pedidos que estão só no BI, a lista mostra o StatusPS que o pedido tem na carteira.</p>
+  </div>`;
+}
+
 function painelComparacao(c) {
   if (!c.ps || !c.bi) return `<div class="panel"><h2>${icone('git-compare')}PS × WMS e BI lado a lado</h2>
     <p class="note" style="margin:0">Carregue as duas planilhas no mesmo dia para comparar.</p></div>`;
@@ -386,12 +447,12 @@ function graficoEvolucao() {
     return bar(d.ps?.analise, 0, 'ps') + bar(d.bi?.analise, 17, 'bi') + `<text x="${x + 16}" y="${H + 16}" text-anchor="middle" class="an-g-d">${brDiaMes(d.dia)}</text>`;
   }).join('');
   const linhas = ANALISE.dias.slice(0, 15).map(d => `<tr><td>${brData(d.dia)}</td>
-    <td class="num">${d.ps ? fmt(d.ps.analise) : '—'}</td><td class="num">${d.ps ? fmt(d.ps.atrasados) : '—'}</td>
+    <td class="num">${d.ps ? fmt(d.ps.analise) : '—'}</td><td class="num">${d.ps?.comercial != null ? fmt(d.ps.comercial) : '—'}</td><td class="num">${d.ps?.logistico != null ? fmt(d.ps.logistico) : '—'}</td><td class="num">${d.ps ? fmt(d.ps.atrasados) : '—'}</td>
     <td class="num">${d.bi ? fmt(d.bi.analise) : '—'}</td><td class="num">${d.bi ? fmt(d.bi.atrasados) : '—'}</td></tr>`).join('');
   return `<div class="panel"><h2>${icone('chart-column')}Evolução diária: pedidos em análise</h2>
     <div class="an-legenda"><span style="--c:var(--fonte-ps)">PS × WMS</span><span style="--c:var(--fonte-bi)">BI</span></div>
     <div class="an-grafico"><svg viewBox="0 0 ${dias.length * W + 12} ${H + 24}" width="${dias.length * W + 12}" height="${H + 24}">${barras}</svg></div>
-    <div class="wrap"><table class="an-hist"><thead><tr><th>Dia</th><th class="num">PS × WMS em análise</th><th class="num">PS × WMS atrasados</th><th class="num">BI em análise</th><th class="num">BI atrasados</th></tr></thead><tbody>${linhas}</tbody></table></div>
+    <div class="wrap"><table class="an-hist"><thead><tr><th>Dia</th><th class="num">PS × WMS em análise</th><th class="num">Comercial</th><th class="num">Logístico</th><th class="num">PS × WMS atrasados</th><th class="num">BI em análise</th><th class="num">BI atrasados</th></tr></thead><tbody>${linhas}</tbody></table></div>
   </div>`;
 }
 
@@ -400,6 +461,8 @@ const FILTROS_ANALISE = {
   ambos: ['Nas duas', i => i.fonte === 'ambos'],
   'so-ps': ['Só PS × WMS', i => i.fonte === 'ps'],
   'so-bi': ['Só BI', i => i.fonte === 'bi'],
+  'mot-com': ['Comercial', i => i.mot?.k === 'com'],
+  'mot-log': ['Logístico', i => i.mot?.k === 'log'],
   atrasados: ['Atrasados', i => i.aPS?.tipo === 'atrasado' || (i.aBI && i.aBI.tipo !== 'prazo')],
   diferenca: ['Com diferença', i => !!i.motivoCurto],
   novos: ['Entraram hoje', i => i.novoPS || i.novoBI],
@@ -417,7 +480,7 @@ const NOME_FILTRO_EXTRA = { ps: 'Em análise na PS × WMS', bi: 'Em análise no 
 function itensFiltrados(c) {
   const f = ANALISE.filtro, b = norm(ANALISE.busca);
   const fn = FILTROS_ANALISE[f]?.[1] || filtroExtra[f] || (() => true);
-  return c.itens.filter(i => fn(i) && (!b || norm(`${i.pedido} ${i.nome} ${i.cid} ${i.canal} ${i.uf}`).includes(b)));
+  return c.itens.filter(i => fn(i) && (!b || norm(`${i.pedido} ${i.nome} ${i.cid} ${i.canal} ${i.uf} ${i.mot?.nome || ''}`).includes(b)));
 }
 
 function tabelaAnalise(c) {
@@ -426,7 +489,7 @@ function tabelaAnalise(c) {
     + (filtroExtra[ANALISE.filtro] ? `<button class="chip on" data-filtro="todos" title="Tirar este filtro">${NOME_FILTRO_EXTRA[ANALISE.filtro]} ✕</button>` : '');
   const linhas = lista.map(i => `<tr>
     <td><b>${esc(i.pedido)}</b>${i.novoPS || i.novoBI ? ' <span class="an-novo" title="Entrou em análise desde o dia anterior">novo</span>' : ''}</td>
-    <td class="cli" title="${esc(i.nome)}">${esc(i.nome)}</td><td>${esc(i.canal)}</td><td>${esc(i.uf)}</td><td>${esc(i.frete)}</td>
+    <td class="cli" title="${esc(i.nome)}">${esc(i.nome)}</td><td>${motivoPSHtml(i.mot)}</td><td>${esc(i.canal)}</td><td>${esc(i.uf)}</td><td>${esc(i.frete)}</td>
     <td>${c.ctx.psCarregado ? (i.ps ? '<span class="an-sim" style="--c:var(--fonte-ps)">sim</span>' : `<span class="muted">${esc(c.ctx.psTodos[i.pedido]?.[0] || 'não está')}</span>`) : '<span class="muted">não carregada</span>'}</td>
     <td>${c.ctx.biCarregado ? (i.bi ? '<span class="an-sim" style="--c:var(--fonte-bi)">sim</span>' : `<span class="muted">${esc(c.ctx.biTodos[i.pedido]?.[0] || 'não está')}</span>`) : '<span class="muted">não carregado</span>'}</td>
     <td>${i.ps ? atrasoHtml(i.aPS, true) : '<span class="muted">—</span>'}</td>
@@ -440,9 +503,9 @@ function tabelaAnalise(c) {
     <div class="an-filtros">${chips}<div class="busca an-busca">${icone('search')}<input id="anBusca" type="search" placeholder="Buscar pedido, cliente, cidade…" value="${esc(ANALISE.busca)}"></div></div>
     <div class="note" style="margin:0 0 8px">${fmt(lista.length)} de ${fmt(c.itens.length)} pedidos · ordenados pelo maior atraso</div>
     <div class="wrap an-rolagem"><table class="ped an-tab"><thead><tr>
-      <th>Pedido</th><th>Cliente</th><th>Canal</th><th>UF</th><th>Frete</th><th>PS × WMS</th><th>BI</th>
+      <th>Pedido</th><th>Cliente</th><th title="StatusPS do People: até 20 comercial, 30 ou mais logístico">Motivo</th><th>Canal</th><th>UF</th><th>Frete</th><th>PS × WMS</th><th>BI</th>
       <th>Atraso PS × WMS</th><th>Atraso BI</th><th>Data-limite</th><th>Em análise desde</th><th class="num">Linhas</th><th class="num">Valor pend.</th><th>Observação</th>
-    </tr></thead><tbody>${linhas || `<tr><td colspan="14" class="muted">Nenhum pedido neste filtro.</td></tr>`}</tbody></table></div>
+    </tr></thead><tbody>${linhas || `<tr><td colspan="15" class="muted">Nenhum pedido neste filtro.</td></tr>`}</tbody></table></div>
   </div>`;
 }
 
@@ -470,7 +533,7 @@ function renderAnalise() {
       ? 'Clique em <b>Carregar planilhas</b> e escolha a <b>Linhas Pedido</b> do BI. A PS × WMS é a mesma Pedidos Abertos da carteira: se ela já foi carregada hoje, entra sozinha na comparação.'
       : 'Assim que o setor de Carteira carregar as planilhas do dia, os pedidos em análise aparecem aqui.'}</p></div>`
     : `<div class="an-fontes">${cartaoFonte('ps', c)}${cartaoFonte('bi', c)}</div>
-       ${painelComparacao(c)}${graficoEvolucao()}${tabelaAnalise(c)}${tabelaSairam(c)}`}`;
+       ${painelMotivos(c)}${painelComparacao(c)}${graficoEvolucao()}${tabelaAnalise(c)}${tabelaSairam(c)}`}`;
 
   $('#fileAnalise') && ($('#fileAnalise').onchange = e => receberArquivos([...e.target.files]).finally(() => e.target.value = ''));
   $('#btnExportAnalise').onclick = exportarAnalise;
@@ -492,7 +555,9 @@ function exportarAnalise() {
   const txtAtraso = a => !a ? '' : a.tipo === 'atrasado' ? `${a.dias} dias` : a.tipo === 'hoje' ? 'vence hoje' : 'no prazo';
   const lista = itensFiltrados(c);
   const abaPedidos = lista.map(i => ({
-    Pedido: i.pedido, Cliente: i.nome, Canal: i.canal, UF: i.uf, Cidade: i.cid, Frete: i.frete,
+    Pedido: i.pedido, Cliente: i.nome,
+    'Motivo da análise': i.mot ? i.mot.nome : '', 'Status PS': i.mot ? i.mot.sps : '',
+    Canal: i.canal, UF: i.uf, Cidade: i.cid, Frete: i.frete,
     'Em análise na PS × WMS': c.ctx.psCarregado ? (i.ps ? 'Sim' : (c.ctx.psTodos[i.pedido]?.[0] || 'Não está')) : 'Não carregada',
     'Em análise no BI': c.ctx.biCarregado ? (i.bi ? 'Sim' : (c.ctx.biTodos[i.pedido]?.[0] || 'Não está')) : 'Não carregado',
     'Atraso PS × WMS': i.ps ? txtAtraso(i.aPS) : '', 'Dias atraso PS × WMS': i.ps ? i.aPS.dias : '',
@@ -505,9 +570,10 @@ function exportarAnalise() {
   const abaSairam = c.sairam.map(s => ({ Pedido: s.pedido, Cliente: s.nome, Fonte: FONTE_NOME[s.fonte], 'Em análise em': brData(s.desde), [`Situação em ${brData(c.dia)}`]: s.agora }));
   const abaHist = ANALISE.dias.map(d => ({
     Dia: brData(d.dia),
-    'PS × WMS em análise': d.ps?.analise ?? '', 'PS × WMS atrasados': d.ps?.atrasados ?? '', 'PS × WMS vencem hoje': d.ps?.venceHoje ?? '', 'PS × WMS no prazo': d.ps?.noPrazo ?? '',
+    'PS × WMS em análise': d.ps?.analise ?? '', 'PS × WMS comercial': d.ps?.comercial ?? '', 'PS × WMS logístico': d.ps?.logistico ?? '', 'PS × WMS atrasados': d.ps?.atrasados ?? '', 'PS × WMS vencem hoje': d.ps?.venceHoje ?? '', 'PS × WMS no prazo': d.ps?.noPrazo ?? '',
     'BI em análise': d.bi?.analise ?? '', 'BI atrasados (inclui vencem hoje)': d.bi?.atrasados ?? '', 'BI vencem hoje': d.bi?.venceHoje ?? '', 'BI no prazo': d.bi?.noPrazo ?? '',
   }));
+  const mot = c.fontes.ps ? resumoMotivos(c.fontes.ps.r.analise, c.fontes.ps.r.analise.map(p => atrasoPS(p, c.dia))) : null;
   const linha = (f, campo) => c.fontes[f] ? c.fontes[f].resumo[campo] : 'não carregada';
   const resumo = [
     ['Pedidos em análise', brData(c.dia)], [],
@@ -515,6 +581,8 @@ function exportarAnalise() {
     ['Carregada em', c.X?.psInfo ? `${brData(c.X.psInfo.em)} ${c.X.psInfo.em.slice(11)} por ${c.X.psInfo.por}` : 'não carregada', c.X?.biInfo ? `${brData(c.X.biInfo.em)} ${c.X.biInfo.em.slice(11)} por ${c.X.biInfo.por}` : 'não carregado'],
     ['Arquivo', c.X?.psInfo?.arquivo || '', c.X?.biInfo?.arquivo || ''],
     ['Pedidos em análise', linha('ps', 'analise'), linha('bi', 'analise')],
+    ['Motivo comercial (StatusPS até 20)', mot ? mot.comercial : 'não carregada', 'o BI não tem StatusPS'],
+    ['Motivo logístico (StatusPS 30 ou mais)', mot ? mot.logistico : 'não carregada', ''],
     ['Atrasados', linha('ps', 'atrasados'), linha('bi', 'atrasados')],
     ['Vencem hoje', linha('ps', 'venceHoje'), linha('bi', 'venceHoje')],
     ['No prazo', linha('ps', 'noPrazo'), linha('bi', 'noPrazo')],

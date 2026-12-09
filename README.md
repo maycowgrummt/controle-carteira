@@ -35,6 +35,7 @@ Aba que compara os pedidos com StatusWMS = Analise na PS × WMS e na planilha "L
 - Atraso na PS × WMS: `StatusEntrega_Transit = Atrasado` (compara data e hora).
 - Atraso no BI: `Dta. Limite` até o dia, inclusive. Quem vence hoje aparece separado.
 - O BI é um recorte filtrado da carteira (os filtros vêm escritos no topo do arquivo). Por isso costuma ter menos pedidos em análise que a PS × WMS.
+- Motivo da análise pelo `StatusPS`: até 20 é comercial, 30 ou mais é logístico. Se as linhas do pedido tiverem status diferentes, vale o menor.
 
 ## Pastas
 
