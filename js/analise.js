@@ -12,7 +12,7 @@
 "use strict";
 
 let BI_LIDO = null;   // planilha do BI lida e ainda não salva
-const ANALISE = { dias: [], doc: null, docVersao: '', filtro: 'todos', busca: '', sps: '', unsub: null };
+const ANALISE = { dias: [], doc: null, docVersao: '', filtro: 'todos', busca: '', sps: [], unsub: null };
 
 const hojeISO = () => diaISO(new Date());
 const diasEntre = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
@@ -477,21 +477,19 @@ const filtroExtra = {
 const NOME_FILTRO_EXTRA = { ps: 'Em análise na PS × WMS', bi: 'Em análise no BI', 'atr-ps': 'Atrasados na PS × WMS', 'atr-bi': 'Atrasados no BI',
   'ent-ps': 'Entraram na PS × WMS', 'ent-bi': 'Entraram no BI', 'cont-ps': 'Continuam na PS × WMS', 'cont-bi': 'Continuam no BI' };
 
-// Filtro por StatusPS. Vale para os pedidos do BI também: o StatusPS vem da PS × WMS (carteira).
-//   com = até 20, log = 30 ou mais, ge40 = 40 ou mais, =N = só aquele código, sem = pedido sem StatusPS
-function filtroSPS(i) {
-  const v = ANALISE.sps, n = i.mot?.sps;
-  if (!v) return true;
-  if (v === 'sem') return n == null;
-  if (n == null) return false;
-  if (v === 'com') return n <= 20;
-  if (v === 'log') return n >= 30;
-  if (v === 'ge40') return n >= 40;
-  return n === +v.slice(1);
-}
-function nomeFiltroSPS(v = ANALISE.sps) {
-  return !v ? '' : v === 'com' ? 'Comercial (StatusPS até 20)' : v === 'log' ? 'Logístico (StatusPS 30 ou mais)'
-    : v === 'ge40' ? 'StatusPS 40 ou mais' : v === 'sem' ? 'Sem StatusPS' : `StatusPS ${v.slice(1)}`;
+// Filtro por StatusPS: os códigos marcados (vazio = todos). Vale para os pedidos do BI também:
+// o StatusPS deles vem da PS × WMS (carteira). 'sem' = pedido sem StatusPS.
+const chaveSPS = i => i.mot ? String(i.mot.sps) : 'sem';
+const filtroSPS = i => !ANALISE.sps.length || ANALISE.sps.includes(chaveSPS(i));
+const nomeFiltroSPS = () => !ANALISE.sps.length ? '' : 'StatusPS ' + ANALISE.sps.map(k => k === 'sem' ? 'sem status' : k).join(', ');
+// Atalhos do quadro "Motivo da análise": viram a lista de códigos correspondente.
+function codigosDoAtalho(atalho, c) {
+  const cods = [...new Set(c.itens.map(chaveSPS))].filter(k => k !== 'sem').map(Number);
+  const pega = fn => cods.filter(fn).sort((a, b) => a - b).map(String);
+  if (atalho === 'com') return pega(n => n <= 20);
+  if (atalho === 'log') return pega(n => n >= 30);
+  if (atalho === 'ge40') return pega(n => n >= 40);
+  return [atalho.slice(1)];
 }
 
 function itensFiltrados(c) {
@@ -500,12 +498,20 @@ function itensFiltrados(c) {
   return c.itens.filter(i => fn(i) && filtroSPS(i) && (!b || norm(`${i.pedido} ${i.nome} ${i.cid} ${i.canal} ${i.uf} ${i.mot?.nome || ''}`).includes(b)));
 }
 
+// Chips de StatusPS: cada código que aparece nos pedidos em análise, com a quantidade.
 function seletorSPS(c) {
-  const codigos = [...new Set(c.itens.map(i => i.mot?.sps).filter(n => n != null))].sort((a, b) => a - b);
-  const ops = [['', 'StatusPS: todos'], ['com', 'StatusPS: comercial (até 20)'], ['log', 'StatusPS: logístico (30 ou mais)'], ['ge40', 'StatusPS: 40 ou mais'],
-    ...codigos.map(n => ['=' + n, `StatusPS: só ${fmt(n)}`]), ...(c.itens.some(i => !i.mot) ? [['sem', 'Sem StatusPS']] : [])];
-  if (ANALISE.sps && !ops.some(([v]) => v === ANALISE.sps)) ops.push([ANALISE.sps, nomeFiltroSPS()]);
-  return `<select id="anSps" class="an-sps ${ANALISE.sps ? 'on' : ''}" title="Filtrar pelo StatusPS (o do BI vem da PS × WMS)">${ops.map(([v, n]) => `<option value="${v}" ${ANALISE.sps === v ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+  const qtd = {};
+  for (const i of c.itens) qtd[chaveSPS(i)] = (qtd[chaveSPS(i)] || 0) + 1;
+  const cods = Object.keys(qtd).sort((a, b) => (a === 'sem') - (b === 'sem') || a - b);
+  const chip = k => {
+    const m = k === 'sem' ? null : motivoPS(+k);
+    return `<button class="chip an-sps-chip ${m ? m.k : ''} ${ANALISE.sps.includes(k) ? 'on' : ''}" data-sps-cod="${k}" title="${m ? `${m.nome}: StatusPS ${k}` : 'Pedidos sem StatusPS (não estão na PS × WMS)'}">${k === 'sem' ? 'Sem status' : k} <small>${fmt(qtd[k])}</small></button>`;
+  };
+  return `<div class="an-sps-barra">${icone('tags')}<span class="rot">StatusPS</span>
+    <button class="chip ${!ANALISE.sps.length ? 'on' : ''}" data-sps-cod="">Todos</button>${cods.map(chip).join('')}
+    <span class="an-sps-sep"></span>
+    <button class="chip" data-sps="com" title="Marca os códigos até 20">Comercial</button><button class="chip" data-sps="log" title="Marca os códigos 30 ou mais">Logístico</button><button class="chip" data-sps="ge40" title="Marca os códigos 40 ou mais">40 ou mais</button>
+  </div>`;
 }
 
 function tabelaAnalise(c) {
@@ -525,7 +531,8 @@ function tabelaAnalise(c) {
     <td class="num">${i.ps ? brl(i.ps.valor) : '<span class="muted">—</span>'}</td>
     <td class="an-obs">${esc(i.motivo)}</td></tr>`).join('');
   return `<div class="panel" id="anLista"><h2>${icone('list')}Pedidos em análise · ${brData(c.dia)}</h2>
-    <div class="an-filtros">${chips}${seletorSPS(c)}<div class="busca an-busca">${icone('search')}<input id="anBusca" type="search" placeholder="Buscar pedido, cliente, cidade…" value="${esc(ANALISE.busca)}"></div></div>
+    ${seletorSPS(c)}
+    <div class="an-filtros">${chips}<div class="busca an-busca">${icone('search')}<input id="anBusca" type="search" placeholder="Buscar pedido, cliente, cidade…" value="${esc(ANALISE.busca)}"></div></div>
     <div class="note" style="margin:0 0 8px">${fmt(lista.length)} de ${fmt(c.itens.length)} pedidos${ANALISE.sps ? ` · ${esc(nomeFiltroSPS())}` : ''} · ordenados pelo maior atraso</div>
     <div class="wrap an-rolagem"><table class="ped an-tab"><thead><tr>
       <th>Pedido</th><th>Cliente</th><th title="StatusPS do People: até 20 comercial, 30 ou mais logístico">Motivo</th><th>Canal</th><th>UF</th><th>Frete</th><th>PS × WMS</th><th>BI</th>
@@ -569,10 +576,14 @@ function renderAnalise() {
   });
   el.querySelectorAll('[data-sps]').forEach(b => b.onclick = ev => {
     ev.stopPropagation();
-    ANALISE.sps = b.dataset.sps; render(true);
+    ANALISE.sps = codigosDoAtalho(b.dataset.sps, c); render(true);
     $('#anLista')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
-  $('#anSps') && ($('#anSps').onchange = e => { ANALISE.sps = e.target.value; render(true); });
+  el.querySelectorAll('[data-sps-cod]').forEach(b => b.onclick = () => {
+    const k = b.dataset.spsCod;
+    ANALISE.sps = !k ? [] : ANALISE.sps.includes(k) ? ANALISE.sps.filter(x => x !== k) : [...ANALISE.sps, k].sort((a, b) => (a === 'sem') - (b === 'sem') || a - b);
+    render(true);
+  });
   const busca = $('#anBusca');
   if (busca) {
     let t; busca.oninput = () => { clearTimeout(t); t = setTimeout(() => { ANALISE.busca = busca.value; render(true); const n = $('#anBusca'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
