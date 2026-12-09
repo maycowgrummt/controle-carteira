@@ -12,7 +12,7 @@ const CAMPOS_NUVEM = ['Pedido', 'LinhaPedido', 'UnidadeNegocio', 'Cliente', 'Nom
   'Representante', 'Estado', 'Cidade', 'Frete', 'DataPedido', 'DataEntrega', 'StatusEntrega_Transit', 'StatusEntrega',
   'DiasAtraso_Transit', 'Produto', 'UnidadeMedida', 'QuantidadePedido', 'QuantidadeEnviada', 'Backorder',
   'Qtde_Status_DISPO', 'PrecoTotal', 'VolumeTotal', 'PesoTotal', 'RetencaoPedido', 'RetencaoLinha', 'StatusPS',
-  'StatusWMS', 'SituacaoCita', 'Calendarização', 'DataLimite_Transit', 'DataLiberPed'];
+  'StatusWMS', 'SituacaoCita', 'Calendarização', 'DataLimite_Transit', 'DataLiberPed', 'Coluna1'];
 const MAX_BLOCO = 400000;          // caracteres por bloco; o Firestore aceita até ~1 MB por documento
 let VERSAO = null;                 // versão que está na tela
 let INFO_CARGA = null;             // conteúdo do documento carteira/atual

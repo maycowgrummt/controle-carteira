@@ -65,7 +65,15 @@ function retratoPS() {
       p: l.pedido, cli: l.cliente, nome: l.nome, canal: l.canal, uf: l.estado, cid: l.cidade, frete: l.frete,
       parcial: l.parcial, un: l.unidade, dped: diaISO(l.dataPedido), lib: diaISO(l.liberPed), ent: diaISO(l.dataEntrega), lim,
       cita: l.cita ? diaISO(l.cita) : '', linhas: 0, agot: 0, valor: 0, peso: 0, vol: 0, dias: 0, atr: 0, sps: null,
+      itensAgot: [], ret: [], obs: [], agend: 0, dreq: 0, pal: 0,
     });
+    // dados para o motivo do atraso
+    if (l.agotado) p.itensAgot.push([l.produto, +(-l.saldo).toFixed(2), l.um]);
+    for (const r of [l.retPed, l.retLin]) if (r && !p.ret.includes(r)) p.ret.push(r);
+    if (l.obs && !p.obs.includes(l.obs)) p.obs.push(l.obs);
+    if (l.precisaAgenda && l.semCita) p.agend = 1;
+    if (l.industria) p.dreq = 1;
+    if (l.paletizado) p.pal = 1;
     if (sps != null && (p.sps == null || sps < p.sps)) p.sps = sps;
     p.linhas++; if (l.agotado) p.agot++;
     p.valor += l.valorPend; p.peso += l.peso; p.vol += l.vol;
@@ -116,6 +124,31 @@ function motivoPS(sps) {
 const motivoPSHtml = (m, daCarteira) => m
   ? `<span class="an-mot ${m.k}" title="${daCarteira ? 'StatusPS puxado da PS × WMS (carteira). ' : ''}StatusPS ${fmt(m.sps)}: ${m.k === 'com' ? 'até 20 é motivo comercial' : m.k === 'log' ? '30 ou mais é motivo logístico' : 'fora das faixas comercial e logística'}">${m.nome} <small>${fmt(m.sps)}</small></span>`
   : '<span class="muted" title="Sem StatusPS: o pedido não está na PS × WMS carregada">—</span>';
+
+// Motivo do atraso de um pedido em análise, pelo que a PS × WMS traz (mesmas regras da carteira).
+// Volta a lista de motivos, do mais forte para o mais fraco. Vazio = a planilha não explica.
+const MOTIVOS_ATRASO = {
+  agnp: 'Agotado e não aceita parcial', ag: 'Item agotado (aceita parcial)', ret: 'Retido',
+  agend: 'Aguardando agendamento', dreq: 'Entrega na data requerida (indústria)', pal: 'Paletizado',
+  obs: 'Anotação na planilha', sem: 'Sem motivo na planilha',
+};
+function motivosAtraso(p) {
+  if (!p || !p.itensAgot) return null;   // retrato antigo, sem esses dados
+  const m = [];
+  const itens = p.itensAgot.map(([prod, falta, um]) => `${prod} (faltam ${fmt(falta)}${um ? ' ' + um : ''})`).join(', ');
+  const n = p.itensAgot.length;
+  if (n && !p.parcial) m.push(['agnp', `Agotado e não aceita parcial: ${n} de ${p.linhas} ${p.linhas === 1 ? 'linha' : 'linhas'} sem estoque, o pedido inteiro fica parado. Faltando: ${itens}.`, `Faltando: ${itens}`]);
+  else if (n) m.push(['ag', `Item agotado: ${n} de ${p.linhas} ${p.linhas === 1 ? 'linha' : 'linhas'} sem estoque. Faltando: ${itens}.`, `Faltando: ${itens}`]);
+  if (p.ret.length) m.push(['ret', `Retido: ${p.ret.join(', ')}.`, p.ret.join(', ')]);
+  if (p.agend) m.push(['agend', 'Cliente exige agenda e o pedido ainda não tem data marcada (cita).']);
+  if (p.dreq) m.push(['dreq', 'Canal indústria: entrega na data requerida.']);
+  if (p.pal) m.push(['pal', 'Cliente de carga paletizada.']);
+  if (p.obs.length) m.push(['obs', `Anotação: ${p.obs.join(' / ')}`, `"${p.obs.join(' / ')}"`]);
+  if (!m.length) m.push(['sem', 'A planilha não traz agotado, retenção, agenda nem anotação para este pedido.']);
+  return m;
+}
+const motivosAtrasoHtml = ms => !ms ? '<span class="muted" title="Carregue a Pedidos Abertos de novo para ver o motivo">—</span>'
+  : ms.map(([k, txt, det]) => `<span class="an-mat ${k}" title="${esc(txt)}">${esc(MOTIVOS_ATRASO[k])}</span>${det ? `<div class="an-mat-det">${esc(det)}</div>` : ''}`).join(' ');
 
 // Atraso de um pedido em cada fonte, no dia do retrato.
 function atrasoPS(p, dia) {
@@ -298,6 +331,7 @@ function calcularAnalise() {
     it.nome = it.ps?.nome || it.bi?.nome || ''; it.canal = it.ps?.canal || it.bi?.canal || '';
     it.uf = it.ps?.uf || it.bi?.uf || ''; it.cid = it.ps?.cid || it.bi?.cid || ''; it.frete = it.ps?.frete || it.bi?.frete || '';
     it.lim = it.ps?.lim || it.bi?.lim || '';
+    it.mat = motivosAtraso(it.ps);
     it.mot = motivoPS(it.ps ? it.ps.sps : ctx.psTodos[it.pedido]?.[4] ?? null);
     [it.motivoCurto, it.motivo] = motivo(it, dia, ctx);
     it.fonte = it.ps && it.bi ? 'ambos' : it.ps ? 'ps' : 'bi';
@@ -392,11 +426,27 @@ function painelMotivos(c) {
   const a = F.resumoAnt, diaAnt = F.ant?.dia, total = m.comercial + m.logistico + m.outros;
   const codigos = k => Object.entries(m.porStatus).filter(([n]) => motivoPS(+n).k === k).sort((x, y) => x[0] - y[0])
     .map(([n, q]) => `<li data-sps="=${n}" title="Ver só o StatusPS ${n}">StatusPS <b>${fmt(+n)}</b>: ${fmt(q)} ${q === 1 ? 'pedido' : 'pedidos'}</li>`).join('');
+  // motivo do atraso dentro de cada grupo (um pedido pode ter mais de um motivo)
+  const porMotivo = k => {
+    const q = {};
+    let semDados = 0;
+    for (const p of F.r.analise) {
+      if (motivoPS(p.sps)?.k !== k) continue;
+      const ms = motivosAtraso(p);
+      if (!ms) { semDados++; continue; }
+      for (const [mk] of ms) q[mk] = (q[mk] || 0) + 1;
+    }
+    if (semDados) return '<p class="note" style="margin:4px 0 0">Carregue a Pedidos Abertos de novo para ver o motivo do atraso.</p>';
+    const itens = Object.keys(MOTIVOS_ATRASO).filter(mk => q[mk])
+      .map(mk => `<li data-mat="${mk}" data-grupo="${k}" title="Ver estes pedidos na lista"><span class="an-mat ${mk}">${MOTIVOS_ATRASO[mk]}</span> <b>${fmt(q[mk])}</b></li>`).join('');
+    return itens ? `<div class="an-mat-lista"><span>Motivo do atraso</span><ul>${itens}</ul></div>` : '';
+  };
   const bloco = (k, campo, regra) => `<div class="an-mot-bloco ${k}" data-sps="${k}" title="Ver só estes pedidos na lista">
       <div class="an-mot-t">${MOTIVOS_PS[k]}<span>${regra}</span></div>
       <div class="an-mot-n"><b>${fmt(m[campo])}</b><span>pedidos · ${total ? Math.round(m[campo] / total * 100) : 0}%</span>${deltaHtml(m[campo], a?.[campo], diaAnt)}</div>
       <div class="an-mot-atr"><b class="late">${fmt(m[campo + 'Atr'])}</b> atrasados</div>
       <ul>${codigos(k)}</ul>
+      ${porMotivo(k)}
     </div>`;
   return `<div class="panel"><h2>${icone('tags')}Motivo da análise (StatusPS) · ${brData(c.dia)}</h2>
     <div class="an-mot-grade">
@@ -406,6 +456,7 @@ function painelMotivos(c) {
     ${(() => { const q = Object.entries(m.porStatus).filter(([n]) => +n >= 40).reduce((t, [, v]) => t + v, 0);
       return `<p class="an-texto" style="margin:10px 0 0"><button class="btn sm" data-sps="ge40">${icone('filter')}StatusPS 40 ou mais: <b>${fmt(q)}</b> ${q === 1 ? 'pedido' : 'pedidos'}</button></p>`; })()}
     ${m.outros ? `<p class="note" style="margin:8px 0 0">${fmt(m.outros)} pedidos com StatusPS entre 21 e 29, fora das duas faixas.</p>` : ''}
+    <p class="an-regra">${icone('info')}Motivo do atraso, pela PS × WMS: agotado (Qtde_Status_DISPO menor que o Backorder), com ou sem parcial (SHIP_PARTIAL_FLAG); retenção (RetencaoPedido e RetencaoLinha); cliente que exige agenda sem cita; indústria; paletizado; e a anotação manual da planilha (Coluna1). Um pedido pode ter mais de um motivo.</p>
     <p class="an-regra">${icone('info')}Vem da coluna StatusPS da planilha Pedidos Abertos (People). Só a PS × WMS tem essa coluna; para os pedidos que estão só no BI, a lista mostra o StatusPS que o pedido tem na carteira.</p>
   </div>`;
 }
@@ -492,10 +543,13 @@ function codigosDoAtalho(atalho, c) {
   return [atalho.slice(1)];
 }
 
+const nomeFiltroLista = (f = ANALISE.filtro) => FILTROS_ANALISE[f]?.[0] || NOME_FILTRO_EXTRA[f]
+  || (f.startsWith('mt-') ? `Motivo do atraso: ${MOTIVOS_ATRASO[f.slice(3)]}` : 'Todos');
+
 function itensFiltrados(c) {
   const f = ANALISE.filtro, b = norm(ANALISE.busca);
-  const fn = FILTROS_ANALISE[f]?.[1] || filtroExtra[f] || (() => true);
-  return c.itens.filter(i => fn(i) && filtroSPS(i) && (!b || norm(`${i.pedido} ${i.nome} ${i.cid} ${i.canal} ${i.uf} ${i.mot?.nome || ''}`).includes(b)));
+  const fn = FILTROS_ANALISE[f]?.[1] || filtroExtra[f] || (f.startsWith('mt-') ? i => !!i.mat?.some(([k]) => k === f.slice(3)) : () => true);
+  return c.itens.filter(i => fn(i) && filtroSPS(i) && (!b || norm(`${i.pedido} ${i.nome} ${i.cid} ${i.canal} ${i.uf} ${i.mot?.nome || ''} ${(i.mat || []).map(([k]) => MOTIVOS_ATRASO[k]).join(' ')}`).includes(b)));
 }
 
 // Chips de StatusPS: cada código que aparece nos pedidos em análise, com a quantidade.
@@ -517,10 +571,10 @@ function seletorSPS(c) {
 function tabelaAnalise(c) {
   const lista = itensFiltrados(c);
   const chips = Object.entries(FILTROS_ANALISE).map(([k, [n]]) => `<button class="chip ${ANALISE.filtro === k ? 'on' : ''}" data-filtro="${k}">${n}</button>`).join('')
-    + (filtroExtra[ANALISE.filtro] ? `<button class="chip on" data-filtro="todos" title="Tirar este filtro">${NOME_FILTRO_EXTRA[ANALISE.filtro]} ✕</button>` : '');
+    + (filtroExtra[ANALISE.filtro] || ANALISE.filtro.startsWith('mt-') ? `<button class="chip on" data-filtro="todos" title="Tirar este filtro">${nomeFiltroLista()} ✕</button>` : '');
   const linhas = lista.map(i => `<tr>
     <td><b>${esc(i.pedido)}</b>${i.novoPS || i.novoBI ? ' <span class="an-novo" title="Entrou em análise desde o dia anterior">novo</span>' : ''}</td>
-    <td class="cli" title="${esc(i.nome)}">${esc(i.nome)}</td><td>${motivoPSHtml(i.mot, !i.ps)}</td><td>${esc(i.canal)}</td><td>${esc(i.uf)}</td><td>${esc(i.frete)}</td>
+    <td class="cli" title="${esc(i.nome)}">${esc(i.nome)}</td><td>${motivoPSHtml(i.mot, !i.ps)}</td><td class="an-mat-td">${i.ps ? motivosAtrasoHtml(i.mat) : '<span class="muted" title="Só a PS × WMS traz esses dados">—</span>'}</td><td>${esc(i.canal)}</td><td>${esc(i.uf)}</td><td>${esc(i.frete)}</td>
     <td>${c.ctx.psCarregado ? (i.ps ? '<span class="an-sim" style="--c:var(--fonte-ps)">sim</span>' : `<span class="muted">${esc(c.ctx.psTodos[i.pedido]?.[0] || 'não está')}</span>`) : '<span class="muted">não carregada</span>'}</td>
     <td>${c.ctx.biCarregado ? (i.bi ? '<span class="an-sim" style="--c:var(--fonte-bi)">sim</span>' : `<span class="muted">${esc(c.ctx.biTodos[i.pedido]?.[0] || 'não está')}</span>`) : '<span class="muted">não carregado</span>'}</td>
     <td>${i.ps ? atrasoHtml(i.aPS, true) : '<span class="muted">—</span>'}</td>
@@ -533,11 +587,11 @@ function tabelaAnalise(c) {
   return `<div class="panel" id="anLista"><h2>${icone('list')}Pedidos em análise · ${brData(c.dia)}</h2>
     ${seletorSPS(c)}
     <div class="an-filtros">${chips}<div class="busca an-busca">${icone('search')}<input id="anBusca" type="search" placeholder="Buscar pedido, cliente, cidade…" value="${esc(ANALISE.busca)}"></div></div>
-    <div class="note" style="margin:0 0 8px">${fmt(lista.length)} de ${fmt(c.itens.length)} pedidos${ANALISE.sps ? ` · ${esc(nomeFiltroSPS())}` : ''} · ordenados pelo maior atraso</div>
+    <div class="note" style="margin:0 0 8px">${fmt(lista.length)} de ${fmt(c.itens.length)} pedidos${ANALISE.sps.length ? ` · ${esc(nomeFiltroSPS())}` : ''} · ordenados pelo maior atraso</div>
     <div class="wrap an-rolagem"><table class="ped an-tab"><thead><tr>
-      <th>Pedido</th><th>Cliente</th><th title="StatusPS do People: até 20 comercial, 30 ou mais logístico">Motivo</th><th>Canal</th><th>UF</th><th>Frete</th><th>PS × WMS</th><th>BI</th>
+      <th>Pedido</th><th>Cliente</th><th title="StatusPS do People: até 20 comercial, 30 ou mais logístico">Motivo</th><th title="Pela PS × WMS: agotado, retenção, agenda, indústria, paletizado, anotação">Motivo do atraso</th><th>Canal</th><th>UF</th><th>Frete</th><th>PS × WMS</th><th>BI</th>
       <th>Atraso PS × WMS</th><th>Atraso BI</th><th>Data-limite</th><th>Em análise desde</th><th class="num">Linhas</th><th class="num">Valor pend.</th><th>Observação</th>
-    </tr></thead><tbody>${linhas || `<tr><td colspan="15" class="muted">Nenhum pedido neste filtro.</td></tr>`}</tbody></table></div>
+    </tr></thead><tbody>${linhas || `<tr><td colspan="16" class="muted">Nenhum pedido neste filtro.</td></tr>`}</tbody></table></div>
   </div>`;
 }
 
@@ -574,6 +628,11 @@ function renderAnalise() {
     ANALISE.filtro = b.dataset.filtro; render(true);
     if (!b.classList.contains('chip')) $('#anLista')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+  el.querySelectorAll('[data-mat]').forEach(b => b.onclick = ev => {
+    ev.stopPropagation();
+    ANALISE.filtro = 'mt-' + b.dataset.mat; ANALISE.sps = codigosDoAtalho(b.dataset.grupo, c); render(true);
+    $('#anLista')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   el.querySelectorAll('[data-sps]').forEach(b => b.onclick = ev => {
     ev.stopPropagation();
     ANALISE.sps = codigosDoAtalho(b.dataset.sps, c); render(true);
@@ -607,6 +666,8 @@ function exportarAnalise() {
     'Data-limite PS × WMS': brData(i.ps?.lim), 'Data-limite BI': brData(i.bi?.lim),
     'Em análise desde': brData(i.desde), 'Entrou hoje': i.novoPS || i.novoBI ? 'Sim' : '',
     Linhas: i.ps ? i.ps.linhas : i.bi.linhas, 'Valor pendente (PS × WMS)': i.ps ? i.ps.valor : '',
+    'Motivo do atraso': i.mat ? i.mat.map(([k]) => MOTIVOS_ATRASO[k]).join(' + ') : '',
+    'Detalhe do motivo do atraso': i.mat ? i.mat.map(([, t]) => t).join(' ') : '',
     Observação: i.motivo,
   }));
   const abaSairam = c.sairam.map(s => ({ Pedido: s.pedido, Cliente: s.nome, Fonte: FONTE_NOME[s.fonte], 'Em análise em': brData(s.desde), [`Situação em ${brData(c.dia)}`]: s.agora }));
@@ -634,13 +695,13 @@ function exportarAnalise() {
     ['Regra de atraso'],
     ['PS × WMS', 'StatusEntrega_Transit = "Atrasado" (compara data e hora). Quem vence hoje ainda conta como no prazo.'],
     ['BI', 'Data-limite até o dia, inclusive. Quem vence hoje já conta como atrasado.'], [],
-    ['Filtro da lista', (FILTROS_ANALISE[ANALISE.filtro]?.[0] || NOME_FILTRO_EXTRA[ANALISE.filtro] || 'Todos') + (ANALISE.sps ? ` · ${nomeFiltroSPS()}` : '') + (ANALISE.busca ? ` · busca "${ANALISE.busca}"` : '')],
+    ['Filtro da lista', nomeFiltroLista() + (ANALISE.sps.length ? ` · ${nomeFiltroSPS()}` : '') + (ANALISE.busca ? ` · busca "${ANALISE.busca}"` : '')],
     [], ['Filtros do BI (do próprio arquivo)'], ...String(c.bi?.filtros || '').split('\n').filter(Boolean).map(l => ['', l]),
   ];
   const wb = XLSX.utils.book_new();
   const folha = (rows, vazio) => {
     const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [vazio]);
-    ws['!cols'] = Object.keys(rows[0] || vazio).map(k => ({ wch: ({ Cliente: 36, Observação: 70 })[k] || Math.max(10, k.length + 2) }));
+    ws['!cols'] = Object.keys(rows[0] || vazio).map(k => ({ wch: ({ Cliente: 36, Observação: 70, 'Motivo do atraso': 34, 'Detalhe do motivo do atraso': 80 })[k] || Math.max(10, k.length + 2) }));
     if (rows.length) ws['!autofilter'] = { ref: ws['!ref'] };
     return ws;
   };

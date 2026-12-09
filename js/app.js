@@ -196,6 +196,7 @@ function processar() {
       retPed: norm(r.RetencaoPedido) === 'NAO' ? '' : String(r.RetencaoPedido || '').trim(),
       retLin: norm(r.RetencaoLinha) === 'NAO' ? '' : String(r.RetencaoLinha || '').trim(),
       statusPS: r.StatusPS, wms: r.StatusWMS || '',
+      obs: String(r.Coluna1 ?? '').trim(),   // anotação manual da planilha (coluna sem nome, "Coluna1")
       cita, semCita: !cita,
       calendario: r['Calendarização'] && r['Calendarização'] !== '#N/A' ? r['Calendarização'] : '',
       precisaAgenda: agenda.has(norm(r.Cliente)),
