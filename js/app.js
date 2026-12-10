@@ -270,11 +270,27 @@ function limitesPeriodo() {
   const dias = LINHAS.map(l => diaISO(l[$('#fDataCampo').value])).filter(Boolean).sort();
   ['#fDataDe', '#fDataAte'].forEach(s => { $(s).min = dias[0] || ''; $(s).max = dias[dias.length - 1] || ''; });
 }
+// Lista de pedidos colada (do Teams, e-mail, Excel...): pega tudo que tem cara de número de pedido (ex.: DBP0608444).
+const pedidosDoTexto = t => [...new Set(String(t || '').toUpperCase().match(/[A-Z]{2,5}\d{5,}/g) || [])];
+// Com 2 ou mais pedidos no campo de busca, a busca vira filtro por lista.
+const listaDaBusca = () => { const l = pedidosDoTexto($('#fBusca').value); return l.length >= 2 ? l : null; };
+// Ao colar no campo de busca, troca as quebras de linha por espaço (o campo é de uma linha só).
+function colarLista(input, aoColar) {
+  input.addEventListener('paste', e => {
+    const txt = e.clipboardData?.getData('text') || '';
+    const peds = pedidosDoTexto(txt);
+    if (peds.length < 2) return;
+    e.preventDefault();
+    aoColar(peds);
+  });
+}
+
 function aplicarFiltros() {
   const u = $('#fUnidade').value, c = $('#fCanal').value, e = $('#fEstado').value,
         w = $('#fWms').value, g = $('#fGestao').value, b = norm($('#fBusca').value),
         atr = $('#fAtraso').value;
   const noStatus = l => !g || (g === 'AGOTADOS' ? l.tags.includes('AG') || l.tags.includes('AGNP') : l.tags.includes(g));
+  const lista = listaDaBusca(), naLista = lista && new Set(lista);
   const noAtraso = l => !atr || (atr === 'sim' ? l.diasAtraso > 0 : l.diasAtraso <= 0);
   // O período compara só o dia (AAAA-MM-DD) e ignora a hora.
   const campo = $('#fDataCampo').value, de = $('#fDataDe').value, ate = $('#fDataAte').value;
@@ -286,7 +302,7 @@ function aplicarFiltros() {
   FILTRADAS = LINHAS.filter(l =>
     (!u || l.unidade === u) && (!c || l.canal === c) && (!e || l.estado === e) &&
     (!w || l.wms === w) && (!FRETES.size || FRETES.has(l.frete)) && noStatus(l) && noAtraso(l) && noPeriodo(l) &&
-    (!b || norm(`${l.pedido} ${l.cliente} ${l.nome} ${l.produto} ${l.cidade} ${l.rep}`).includes(b)));
+    (naLista ? naLista.has(l.pedido) : (!b || norm(`${l.pedido} ${l.cliente} ${l.nome} ${l.produto} ${l.cidade} ${l.rep}`).includes(b))));
 }
 const uniqFretes = () => [...new Set(LINHAS.map(l => l.frete).filter(Boolean))];
 const volConta = l => ($('#fVolSusp').checked && l.volSuspeito) ? 0 : l.vol;
@@ -539,7 +555,9 @@ function filtrosAtivos() {
   const txt = s => $(s).selectedOptions[0].textContent;
   const aba = { resumo: 'Resumo por status', agotados: 'Agotados s/ parcial', m3: 'm³ por estado (Publicado)', pedidos: 'Pedidos' }[tabAtual];
   if (tabAtual === 'agotados' || tabAtual === 'm3') f.push(['Aba', aba]);
-  if ($('#fBusca').value.trim()) f.push(['Busca', $('#fBusca').value.trim()]);
+  const lista = listaDaBusca();
+  if (lista) f.push(['Lista de pedidos', `${lista.length} pedidos colados: ${lista.join(', ')}`]);
+  else if ($('#fBusca').value.trim()) f.push(['Busca', $('#fBusca').value.trim()]);
   [['#fUnidade', 'Unidade'], ['#fCanal', 'Canal'], ['#fEstado', 'Estado'], ['#fWms', 'Status WMS']]
     .forEach(([sel, nome]) => { if ($(sel).value) f.push([nome, $(sel).value]); });
   if (FRETES.size) f.push(['Frete', [...FRETES].join(' + ')]);
@@ -611,7 +629,7 @@ async function exportar() {
   XLSX.utils.book_append_sheet(wb, wf, 'Filtros');
 
   // nome do arquivo com os filtros principais, ex.: carteira_Agotado_RS_2026-12-08.xlsx
-  const partes = filtros.filter(([k]) => k !== 'Busca').map(([, v]) => v.split(' (')[0])
+  const partes = filtros.filter(([k]) => k !== 'Busca' && k !== 'Lista de pedidos').map(([, v]) => v.split(' (')[0])
     .map(v => v.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, ''))
     .filter(Boolean).slice(0, 4);
   await gravarExcel(wb, `carteira_${partes.length ? partes.join('_') + '_' : ''}${diaISO(em)}.xlsx`);
@@ -660,6 +678,12 @@ $('#btnExportFiltro').onclick = exportar;
 ['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fAtraso', '#fVolSusp', '#fDataDe', '#fDataAte'].forEach(s => $(s).onchange = render);
 $('#fDataCampo').onchange = () => { limitesPeriodo(); render(); };
 let tBusca; $('#fBusca').oninput = () => { clearTimeout(tBusca); tBusca = setTimeout(render, 200); };
+colarLista($('#fBusca'), peds => {
+  $('#fBusca').value = peds.join(' ');
+  render();
+  const tem = new Set(LINHAS.map(l => l.pedido)), fora = peds.filter(p => !tem.has(p));
+  toast(`${fmt(peds.length)} pedidos colados` + (fora.length ? `. ${fmt(fora.length)} não estão na carteira: ${fora.slice(0, 5).join(', ')}${fora.length > 5 ? '…' : ''}` : ', todos na carteira'), !!fora.length);
+});
 $('#btnLimpar').onclick = () => {
   ['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fAtraso', '#fBusca', '#fDataDe', '#fDataAte'].forEach(s => $(s).value = '');
   FRETES.clear(); montarFretes(uniqFretes());

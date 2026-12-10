@@ -408,6 +408,13 @@ table.users .avatar{margin-right:8px;width:26px;height:26px;font-size:10px;box-s
 .an-mat-lista li:hover .an-mat{outline:1px solid var(--c)}
 .an-lista-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
 .an-lista-cab h2{margin:0}
+.an-colar{display:grid;gap:8px;margin:0 0 10px;padding:10px;background:var(--superficie-2);border-radius:10px}
+.an-colar textarea{width:100%;font:13px/1.4 inherit;font-family:inherit;padding:8px 10px;color:var(--texto);background:var(--superficie);border:1px solid var(--borda);border-radius:8px;resize:vertical}
+.an-lista-colada{margin:0 0 10px;padding:10px 12px;border:1px solid var(--marca);border-left:5px solid var(--marca);border-radius:10px;background:var(--marca-suave)}
+.an-lc-t{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.an-lc-t > .lucide{width:18px;height:18px;color:var(--marca)}
+.an-lc-t .btn{margin-left:auto}
+.an-lista-colada ul{margin:8px 0 0;padding-left:18px;font-size:12.5px;color:var(--texto-2)}
 .an-sps-barra{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px;padding:8px 10px;background:var(--superficie-2);border-radius:10px}
 .an-sps-barra > .lucide{width:17px;height:17px;color:var(--marca)}
 .an-sps-barra .rot{font-size:13px;font-weight:700;color:var(--texto-2);margin-right:4px}

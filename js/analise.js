@@ -12,7 +12,7 @@
 "use strict";
 
 let BI_LIDO = null;   // planilha do BI lida e ainda não salva
-const ANALISE = { dias: [], doc: null, docVersao: '', filtro: 'todos', busca: '', sps: [], unsub: null };
+const ANALISE = { dias: [], doc: null, docVersao: '', filtro: 'todos', busca: '', sps: [], lista: [], unsub: null };
 
 const hojeISO = () => diaISO(new Date());
 const diasEntre = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
@@ -492,19 +492,19 @@ function graficoEvolucao() {
   if (dias.length < 2) return `<div class="panel"><h2>${icone('chart-column')}Evolução diária</h2>
     <p class="note" style="margin:0">O gráfico aparece a partir do segundo dia carregado. Hoje é o primeiro dia do histórico (${brData(ANALISE.dias[0].dia)}).</p></div>`;
   const max = Math.max(1, ...dias.flatMap(d => [d.ps?.analise || 0, d.bi?.analise || 0]));
-  const W = 46, H = 150;
+  const W = 46, H = 150, T = 18;   // T: espaço no topo para o número da barra mais alta
   const barras = dias.map((d, i) => {
     const x = i * W + 6;
-    const bar = (v, dx, f) => v == null ? '' : `<rect x="${x + dx}" y="${H - v / max * H}" width="15" height="${Math.max(1, v / max * H)}" rx="3" fill="var(--fonte-${f})"><title>${FONTE_NOME[f]} ${brData(d.dia)}: ${v} em análise</title></rect>
-      <text x="${x + dx + 7.5}" y="${H - v / max * H - 4}" text-anchor="middle" class="an-g-v">${v}</text>`;
-    return bar(d.ps?.analise, 0, 'ps') + bar(d.bi?.analise, 17, 'bi') + `<text x="${x + 16}" y="${H + 16}" text-anchor="middle" class="an-g-d">${brDiaMes(d.dia)}</text>`;
+    const bar = (v, dx, f) => v == null ? '' : `<rect x="${x + dx}" y="${T + H - v / max * H}" width="15" height="${Math.max(1, v / max * H)}" rx="3" fill="var(--fonte-${f})"><title>${FONTE_NOME[f]} ${brData(d.dia)}: ${v} em análise</title></rect>
+      <text x="${x + dx + 7.5}" y="${T + H - v / max * H - 4}" text-anchor="middle" class="an-g-v">${v}</text>`;
+    return bar(d.ps?.analise, 0, 'ps') + bar(d.bi?.analise, 17, 'bi') + `<text x="${x + 16}" y="${T + H + 16}" text-anchor="middle" class="an-g-d">${brDiaMes(d.dia)}</text>`;
   }).join('');
   const linhas = ANALISE.dias.slice(0, 15).map(d => `<tr><td>${brData(d.dia)}</td>
     <td class="num">${d.ps ? fmt(d.ps.analise) : '—'}</td><td class="num">${d.ps?.comercial != null ? fmt(d.ps.comercial) : '—'}</td><td class="num">${d.ps?.logistico != null ? fmt(d.ps.logistico) : '—'}</td><td class="num">${d.ps ? fmt(d.ps.atrasados) : '—'}</td>
     <td class="num">${d.bi ? fmt(d.bi.analise) : '—'}</td><td class="num">${d.bi ? fmt(d.bi.atrasados) : '—'}</td></tr>`).join('');
   return `<div class="panel"><h2>${icone('chart-column')}Evolução diária: pedidos em análise</h2>
     <div class="an-legenda"><span style="--c:var(--fonte-ps)">PS × WMS</span><span style="--c:var(--fonte-bi)">BI</span></div>
-    <div class="an-grafico"><svg viewBox="0 0 ${dias.length * W + 12} ${H + 24}" width="${dias.length * W + 12}" height="${H + 24}">${barras}</svg></div>
+    <div class="an-grafico"><svg viewBox="0 0 ${dias.length * W + 12} ${T + H + 24}" width="${dias.length * W + 12}" height="${T + H + 24}">${barras}</svg></div>
     <div class="wrap"><table class="an-hist"><thead><tr><th>Dia</th><th class="num">PS × WMS em análise</th><th class="num">Comercial</th><th class="num">Logístico</th><th class="num">PS × WMS atrasados</th><th class="num">BI em análise</th><th class="num">BI atrasados</th></tr></thead><tbody>${linhas}</tbody></table></div>
   </div>`;
 }
@@ -549,7 +549,8 @@ const nomeFiltroLista = (f = ANALISE.filtro) => FILTROS_ANALISE[f]?.[0] || NOME_
 function itensFiltrados(c) {
   const f = ANALISE.filtro, b = norm(ANALISE.busca);
   const fn = FILTROS_ANALISE[f]?.[1] || filtroExtra[f] || (f.startsWith('mt-') ? i => !!i.mat?.some(([k]) => k === f.slice(3)) : () => true);
-  return c.itens.filter(i => fn(i) && filtroSPS(i) && (!b || norm(`${i.pedido} ${i.nome} ${i.cid} ${i.canal} ${i.uf} ${i.mot?.nome || ''} ${(i.mat || []).map(([k]) => MOTIVOS_ATRASO[k]).join(' ')}`).includes(b)));
+  const lista = ANALISE.lista.length ? new Set(ANALISE.lista) : null;
+  return c.itens.filter(i => fn(i) && filtroSPS(i) && (!lista || lista.has(i.pedido)) && (!b || norm(`${i.pedido} ${i.nome} ${i.cid} ${i.canal} ${i.uf} ${i.mot?.nome || ''} ${(i.mat || []).map(([k]) => MOTIVOS_ATRASO[k]).join(' ')}`).includes(b)));
 }
 
 // Chips de StatusPS: cada código que aparece nos pedidos em análise, com a quantidade.
@@ -565,6 +566,25 @@ function seletorSPS(c) {
     <button class="chip ${!ANALISE.sps.length ? 'on' : ''}" data-sps-cod="">Todos</button>${cods.map(chip).join('')}
     <span class="an-sps-sep"></span>
     <button class="chip" data-sps="com" title="Marca os códigos até 20">Comercial</button><button class="chip" data-sps="log" title="Marca os códigos 30 ou mais">Logístico</button><button class="chip" data-sps="ge40" title="Marca os códigos 40 ou mais">40 ou mais</button>
+  </div>`;
+}
+
+// Resultado da lista colada: quantos estão em análise e onde estão os que não estão.
+function quadroLista(c) {
+  if (!ANALISE.lista.length) return '';
+  const emAnalise = new Set(c.itens.map(i => i.pedido));
+  const achados = ANALISE.lista.filter(p => emAnalise.has(p)), fora = ANALISE.lista.filter(p => !emAnalise.has(p));
+  const onde = p => {
+    const ps = c.ctx.psTodos[p]?.[0], bi = c.ctx.biTodos[p]?.[0];
+    if (!ps && !bi) return 'não está na carteira nem no BI (faturado, cancelado ou número errado)';
+    return [c.ctx.psCarregado ? `PS × WMS: ${ps || 'não está'}` : '', c.ctx.biCarregado ? `BI: ${bi || 'não está'}` : ''].filter(Boolean).join(' · ');
+  };
+  return `<div class="an-lista-colada">
+    <div class="an-lc-t">${icone('clipboard-list')}<b>Lista colada: ${fmt(ANALISE.lista.length)} pedidos</b>
+      <span class="an-mat" style="--c:var(--st-agok)">${fmt(achados.length)} em análise</span>
+      ${fora.length ? `<span class="an-mat ret">${fmt(fora.length)} não estão em análise</span>` : ''}
+      <button class="btn sm" id="anListaLimpa">${icone('x')}Tirar lista</button></div>
+    ${fora.length ? `<ul>${fora.map(p => `<li><b>${esc(p)}</b>: ${esc(onde(p))}</li>`).join('')}</ul>` : ''}
   </div>`;
 }
 
@@ -587,7 +607,13 @@ function tabelaAnalise(c) {
   return `<div class="panel" id="anLista"><div class="an-lista-cab"><h2>${icone('list')}Pedidos em análise · ${brData(c.dia)}</h2>
     <button class="btn sm primary" id="btnExportLista" ${lista.length ? '' : 'disabled'} title="Baixa só os pedidos que estão na lista, com os filtros aplicados">${icone('file-down')}Exportar esta lista (${fmt(lista.length)})</button></div>
     ${seletorSPS(c)}
-    <div class="an-filtros">${chips}<div class="busca an-busca">${icone('search')}<input id="anBusca" type="search" placeholder="Buscar pedido, cliente, cidade…" value="${esc(ANALISE.busca)}"></div></div>
+    <div class="an-filtros">${chips}<button class="btn sm" id="anColarBtn" title="Cole a lista de pedidos que o comercial mandou (Teams, e-mail, Excel)">${icone('clipboard-paste')}Colar lista de pedidos</button>
+      <div class="busca an-busca">${icone('search')}<input id="anBusca" type="search" placeholder="Buscar pedido, cliente, cidade… ou colar lista" value="${esc(ANALISE.busca)}"></div></div>
+    <div class="an-colar" id="anColar" hidden>
+      <textarea id="anColarTxt" rows="5" placeholder="Cole aqui os pedidos, um por linha ou separados por espaço, vírgula ou ponto e vírgula. Ex.:&#10;DBP0608444&#10;DBP0608540"></textarea>
+      <div><button class="btn sm primary" id="anColarOk">${icone('filter')}Filtrar estes pedidos</button> <button class="btn sm" id="anColarCancela">Cancelar</button></div>
+    </div>
+    ${quadroLista(c)}
     <div class="note" style="margin:0 0 8px">${fmt(lista.length)} de ${fmt(c.itens.length)} pedidos${ANALISE.sps.length ? ` · ${esc(nomeFiltroSPS())}` : ''} · ordenados pelo maior atraso</div>
     <div class="wrap an-rolagem"><table class="ped an-tab"><thead><tr>
       <th>Pedido</th><th>Cliente</th><th title="StatusPS do People: até 20 comercial, 30 ou mais logístico">Motivo</th><th title="Pela PS × WMS: agotado, retenção, agenda, indústria, paletizado, anotação">Motivo do atraso</th><th>Canal</th><th>UF</th><th>Frete</th><th>PS × WMS</th><th>BI</th>
@@ -645,6 +671,19 @@ function renderAnalise() {
     ANALISE.sps = !k ? [] : ANALISE.sps.includes(k) ? ANALISE.sps.filter(x => x !== k) : [...ANALISE.sps, k].sort((a, b) => (a === 'sem') - (b === 'sem') || a - b);
     render(true);
   });
+  // lista de pedidos colada
+  const aplicarLista = peds => { ANALISE.lista = peds; ANALISE.filtro = 'todos'; ANALISE.sps = []; ANALISE.busca = ''; render(true); $('#anLista')?.scrollIntoView({ block: 'start' }); };
+  if ($('#anColarBtn')) {
+    $('#anColarBtn').onclick = () => { $('#anColar').hidden = !$('#anColar').hidden; if (!$('#anColar').hidden) $('#anColarTxt').focus(); };
+    $('#anColarCancela').onclick = () => { $('#anColar').hidden = true; };
+    $('#anColarOk').onclick = () => {
+      const peds = pedidosDoTexto($('#anColarTxt').value);
+      if (!peds.length) return toast('Nenhum número de pedido encontrado no texto colado', true);
+      aplicarLista(peds);
+    };
+    colarLista($('#anBusca'), aplicarLista);
+  }
+  $('#anListaLimpa') && ($('#anListaLimpa').onclick = () => { ANALISE.lista = []; render(true); });
   const busca = $('#anBusca');
   if (busca) {
     let t; busca.oninput = () => { clearTimeout(t); t = setTimeout(() => { ANALISE.busca = busca.value; render(true); const n = $('#anBusca'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
@@ -658,6 +697,7 @@ function textoFiltrosLista() {
   if (ANALISE.filtro !== 'todos') f.push(nomeFiltroLista());
   if (ANALISE.sps.length) f.push(nomeFiltroSPS());
   if (ANALISE.busca) f.push(`busca "${ANALISE.busca}"`);
+  if (ANALISE.lista.length) f.push(`lista colada (${ANALISE.lista.length} pedidos)`);
   return f.length ? f.join(' · ') : 'nenhum (todos os pedidos em análise)';
 }
 
@@ -741,7 +781,8 @@ async function exportarAnalise() {
     ['Regra de atraso'],
     ['PS × WMS', 'StatusEntrega_Transit = "Atrasado" (compara data e hora). Quem vence hoje ainda conta como no prazo.'],
     ['BI', 'Data-limite até o dia, inclusive. Quem vence hoje já conta como atrasado.'], [],
-    ['Filtro da lista', nomeFiltroLista() + (ANALISE.sps.length ? ` · ${nomeFiltroSPS()}` : '') + (ANALISE.busca ? ` · busca "${ANALISE.busca}"` : '')],
+    ['Filtro da lista', textoFiltrosLista()],
+    ...(ANALISE.lista.length ? [['Pedidos colados', ANALISE.lista.join(', ')]] : []),
     [], ['Filtros do BI (do próprio arquivo)'], ...String(c.bi?.filtros || '').split('\n').filter(Boolean).map(l => ['', l]),
   ];
   const wb = XLSX.utils.book_new();
