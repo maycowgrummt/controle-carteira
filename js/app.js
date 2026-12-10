@@ -551,7 +551,7 @@ function filtrosAtivos() {
   return f;
 }
 
-function exportar() {
+async function exportar() {
   if (tabAtual === 'analise') return exportarAnalise();
   const linhas = linhasParaExportar();
   if (!linhas.length) return toast('Nenhum pedido com os filtros atuais.', true);
@@ -601,19 +601,20 @@ function exportar() {
     const ws = XLSX.utils.json_to_sheet(rows, { dateNF: 'dd/mm/yyyy' });
     ws['!cols'] = Object.keys(rows[0]).map(k => ({ wch: larguras[k] || Math.max(10, k.length + 2) }));
     ws['!autofilter'] = { ref: ws['!ref'] };
-    return ws;
+    return formatarTabela(ws);
   };
   const larg = { Nome: 38, Cidade: 20, Representante: 24, 'Status gestão': 26, 'Outras regras': 34, 'Todas as regras': 40, Produto: 18 };
   XLSX.utils.book_append_sheet(wb, folha(abaPedidos, larg), 'Pedidos');
   XLSX.utils.book_append_sheet(wb, folha(abaLinhas, larg), 'Linhas');
-  const wf = XLSX.utils.aoa_to_sheet(abaFiltros); wf['!cols'] = [{ wch: 22 }, { wch: 60 }];
+  const wf = XLSX.utils.aoa_to_sheet([['Carteira exportada'], ...abaFiltros]); wf['!cols'] = [{ wch: 22 }, { wch: 60 }];
+  formatarResumo(wf, { cabecalhos: [abaFiltros.findIndex(r => r[0] === 'Filtro') + 1] });
   XLSX.utils.book_append_sheet(wb, wf, 'Filtros');
 
   // nome do arquivo com os filtros principais, ex.: carteira_Agotado_RS_2026-12-08.xlsx
   const partes = filtros.filter(([k]) => k !== 'Busca').map(([, v]) => v.split(' (')[0])
     .map(v => v.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '-').replace(/^-|-$/g, ''))
     .filter(Boolean).slice(0, 4);
-  XLSX.writeFile(wb, `carteira_${partes.length ? partes.join('_') + '_' : ''}${diaISO(em)}.xlsx`);
+  await gravarExcel(wb, `carteira_${partes.length ? partes.join('_') + '_' : ''}${diaISO(em)}.xlsx`);
   toast(`Exportados ${fmt(peds.length)} pedidos (${fmt(abaLinhas.length)} linhas)`);
 }
 

@@ -662,7 +662,7 @@ function textoFiltrosLista() {
 }
 
 // Excel resumido: só os pedidos da lista, como estão filtrados na tela, em uma aba.
-function exportarLista() {
+async function exportarLista() {
   if (!ANALISE.dias.length) return;
   const c = calcularAnalise(), lista = itensFiltrados(c);
   if (!lista.length) return toast('Nenhum pedido na lista para exportar', true);
@@ -689,13 +689,14 @@ function exportarLista() {
   const ws = XLSX.utils.aoa_to_sheet([...topo, cab, ...linhas]);
   ws['!cols'] = [12, 34, 16, 9, 30, 50, 11, 12, 15, 15, 14, 5, 18, 7, 7, 14].map(wch => ({ wch }));
   ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: topo.length, c: 0 }, e: { r: topo.length + linhas.length, c: cab.length - 1 } }) };
+  formatarTabela(ws, { cab: topo.length });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Pedidos');
-  XLSX.writeFile(wb, `pedidos_em_analise_${c.dia}_lista.xlsx`);
+  await gravarExcel(wb, `pedidos_em_analise_${c.dia}_lista.xlsx`);
   toast(`Exportados ${fmt(lista.length)} pedidos da lista`);
 }
 
-function exportarAnalise() {
+async function exportarAnalise() {
   if (!ANALISE.dias.length) return;
   const c = calcularAnalise();
   const txtAtraso = a => !a ? '' : a.tipo === 'atrasado' ? `${a.dias} dias` : a.tipo === 'hoje' ? 'vence hoje' : 'no prazo';
@@ -748,13 +749,17 @@ function exportarAnalise() {
     const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [vazio]);
     ws['!cols'] = Object.keys(rows[0] || vazio).map(k => ({ wch: ({ Cliente: 36, Observação: 70, 'Motivo do atraso': 34, 'Detalhe do motivo do atraso': 80 })[k] || Math.max(10, k.length + 2) }));
     if (rows.length) ws['!autofilter'] = { ref: ws['!ref'] };
-    return ws;
+    return formatarTabela(ws);
   };
-  const wr = XLSX.utils.aoa_to_sheet(resumo); wr['!cols'] = [{ wch: 30 }, { wch: 45 }, { wch: 45 }];
+  const wr = XLSX.utils.aoa_to_sheet(resumo); wr['!cols'] = [{ wch: 38 }, { wch: 45 }, { wch: 45 }];
+  formatarResumo(wr, {
+    cabecalhos: [resumo.findIndex(l => l[1] === 'PS × WMS')],
+    secoes: resumo.map((l, i) => l.length === 1 && i > 0 ? i : -1).filter(i => i > 0),
+  });
   XLSX.utils.book_append_sheet(wb, wr, 'Resumo');
   XLSX.utils.book_append_sheet(wb, folha(abaPedidos, { Pedido: 'Nenhum pedido' }), 'Em análise');
   XLSX.utils.book_append_sheet(wb, folha(abaSairam, { Pedido: 'Nenhum pedido saiu (ou não há dia anterior)' }), 'Saíram');
   XLSX.utils.book_append_sheet(wb, folha(abaHist, { Dia: '' }), 'Histórico');
-  XLSX.writeFile(wb, `pedidos_em_analise_${c.dia}.xlsx`);
+  await gravarExcel(wb, `pedidos_em_analise_${c.dia}.xlsx`);
   toast(`Exportados ${fmt(abaPedidos.length)} pedidos em análise`);
 }

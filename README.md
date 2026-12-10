@@ -48,8 +48,9 @@ js/config.js        dados do projeto Firebase e perfis
 js/nuvem.js         envio e leitura da carteira no Firestore
 js/app.js           leitura das planilhas, regras, filtros, tabelas e exportação
 js/analise.js       aba Pedidos em análise (PS × WMS × BI e histórico diário)
+js/excel.js         formatação dos Excel exportados (cores, destaques, números)
 js/auth.js          login, primeiro acesso e cadastro de usuários
-lib/                SheetJS (leitura de Excel) e ícones Lucide
+lib/                SheetJS (leitura de Excel), xlsx-js-style (Excel com cores) e ícones Lucide
 img/                logo e ícone da Darnel
 firestore.rules     regras de segurança do banco (publicar no console do Firebase)
 docs/               guia de configuração do Firebase
