@@ -3,15 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://*.powerplatform.com https://*.logic.azure.com; frame-src https://controle-carteira-81ba0.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Manual do usuário | Controle de Carteira</title>
 <link rel="icon" type="image/png" href="img/favicon-64.png">
-<script>
-  (function(){ try{
-    var t = localStorage.getItem('carteira_tema');
-    if (t === 'claro') document.documentElement.setAttribute('data-theme','light');
-    if (t === 'escuro') document.documentElement.setAttribute('data-theme','dark');
-  }catch(e){} })();
-</script>
+<!-- aplica o tema antes de renderizar -->
+<script src="js/tema.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="css/estilo.css">
 <style>

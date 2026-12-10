@@ -11,6 +11,16 @@ service cloud.firestore {
     function isAdmin() { return ativo() && meuPerfil().perfil == 'admin'; }
     function perfilValido(p) { return p in ['admin', 'carteira', 'consulta']; }
     function podeAtualizar() { return ativo() && meuPerfil().perfil in ['admin', 'carteira']; }
+    // Usuário do robô dos lembretes (GitHub Actions). Se o login dele mudar, mude aqui também.
+    function ehRobo() { return ativo() && request.auth.token.email == 'robo.alertas@controle-carteira-81ba0.firebaseapp.com'; }
+    function diaValido(d) { return d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    // Cadastro de usuário: só estes campos, com os tipos certos
+    function cadastroValido(u) {
+      return u.keys().hasOnly(['nome', 'usuario', 'perfil', 'ativo', 'criadoEm', 'criadoPor'])
+        && u.nome is string && u.nome.size() <= 100
+        && u.usuario is string && u.usuario.size() <= 60
+        && perfilValido(u.perfil) && u.ativo is bool;
+    }
 
     // Marca que o primeiro administrador já foi criado
     match /config/setup {
@@ -24,13 +34,17 @@ service cloud.firestore {
     match /usuarios/{uid} {
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       // admin cria qualquer um; ou o primeiríssimo usuário cria a si mesmo como admin (primeiro acesso)
-      allow create: if (isAdmin() && perfilValido(request.resource.data.perfil))
+      allow create: if (isAdmin() && cadastroValido(request.resource.data))
         || (signedIn() && request.auth.uid == uid
             && !exists(/databases/$(database)/documents/config/setup)
             && existsAfter(/databases/$(database)/documents/config/setup)
+            && cadastroValido(request.resource.data)
             && request.resource.data.perfil == 'admin'
             && request.resource.data.ativo == true);
-      allow update: if isAdmin() && perfilValido(request.resource.data.perfil);
+      // O admin muda só perfil e ativo, e nunca o próprio cadastro (não se tranca fora sem querer)
+      allow update: if isAdmin() && request.auth.uid != uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['perfil', 'ativo'])
+        && perfilValido(request.resource.data.perfil) && request.resource.data.ativo is bool;
       allow delete: if false;
     }
 
@@ -38,7 +52,7 @@ service cloud.firestore {
     // Todos os usuários ativos leem; só Administrador e Carteira atualizam ou excluem.
     match /carteira/{d} {
       allow read: if ativo();
-      allow write: if podeAtualizar();
+      allow write: if podeAtualizar() && d == 'atual';
     }
 
     // Linhas da planilha em blocos, por versão (cargas/{versao}/blocos/{i}).
@@ -52,23 +66,31 @@ service cloud.firestore {
     // Pedidos em análise: um retrato por dia (analise/{dia}) e o resumo usado no histórico (analiseDias/{dia}).
     match /analise/{dia} {
       allow read: if ativo();
-      allow write: if podeAtualizar();
+      allow write: if podeAtualizar() && diaValido(dia);
     }
     match /analiseDias/{dia} {
       allow read: if ativo();
-      allow write: if podeAtualizar();
+      allow write: if podeAtualizar() && diaValido(dia);
     }
 
     // Lembrete no Teams: cartão pronto (alertas/resumo), gravado a cada carga das planilhas.
     // O robô do GitHub entra com um usuário de Consulta para ler.
     match /alertas/{d} {
       allow read: if ativo();
-      allow write: if podeAtualizar();
+      allow write: if podeAtualizar() && d == 'resumo';
     }
-    // Link do Workflow do Teams e quem marcar (@). Só o administrador altera.
+    // Quem marcar (@) no lembrete. Todos leem (o cartão é montado na carga); só o administrador altera.
     match /config/alertas {
       allow read: if ativo();
       allow write: if isAdmin();
+    }
+    // Link do Workflow do Teams: quem tem o link consegue postar no grupo, então só o administrador e o robô leem.
+    match /config/alertasLink {
+      allow read: if isAdmin() || ehRobo();
+      allow write: if isAdmin()
+        && request.resource.data.webhook is string
+        && (request.resource.data.webhook == ''
+            || request.resource.data.webhook.matches('(?i)^https://[^/]+[.](powerplatform[.]com|logic[.]azure[.]com)(:443)?/.*'));
     }
 
     // Todo o resto fica fechado

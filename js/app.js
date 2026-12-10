@@ -54,7 +54,7 @@ const num = v => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? 
 const fmt = (v, d = 0) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const brl = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 const brlCurto = v => v >= 1e6 ? `R$ ${fmt(v / 1e6, 1)} mi` : v >= 1e3 ? `R$ ${fmt(v / 1e3, 0)} mil` : brl(v);
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function toDate(v) {
   if (v instanceof Date) return isNaN(v) ? null : v;
   if (typeof v === 'number') return new Date(Math.round((v - 25569) * 864e5));
@@ -498,7 +498,7 @@ function renderM3() {
     ${susp.length ? `<div class="panel"><h2 class="warn">${icone('triangle-alert', 'style="color:var(--st-agend)"')}Volumes suspeitos (cadastro de volume provavelmente errado)</h2>
       <p class="note" style="margin-top:0">Peso/volume abaixo de ${DENSIDADE_MIN} kg/m³. ${$('#fVolSusp').checked ? 'Estão <b>fora</b> do total acima.' : 'Estão <b>somados</b> no total acima.'} Desmarque/marque a opção “Ignorar volumes suspeitos” nos filtros.</p>
       <div class="wrap"><table><thead><tr><th>Pedido</th><th>Cliente</th><th>UF</th><th>Produto</th><th class="num">Backorder</th><th class="num">Vol. unit.</th><th class="num">Vol. total</th><th class="num">Peso total</th></tr></thead>
-      <tbody>${susp.map(l => `<tr><td>${l.pedido}</td><td>${esc(l.nome)}</td><td>${l.estado}</td><td>${esc(l.produto)}</td><td class="num">${fmt(l.backorder)}</td><td class="num">${fmt(l.vol / (l.backorder || 1), 3)}</td><td class="num">${fmt(l.vol, 1)}</td><td class="num">${fmt(l.peso, 1)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+      <tbody>${susp.map(l => `<tr><td>${esc(l.pedido)}</td><td>${esc(l.nome)}</td><td>${esc(l.estado)}</td><td>${esc(l.produto)}</td><td class="num">${fmt(l.backorder)}</td><td class="num">${fmt(l.vol / (l.backorder || 1), 3)}</td><td class="num">${fmt(l.vol, 1)}</td><td class="num">${fmt(l.peso, 1)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
   document.querySelectorAll('#tab-m3 .row').forEach(r => r.onclick = () => {
     $('#fEstado').value = r.dataset.uf; $('#fWms').value = 'Publicado'; trocarAba('pedidos');
   });
@@ -531,8 +531,8 @@ function tabelaPedidos(peds, expandirTudo) {
   const corpo = peds.slice(0, LIM).map(p => {
     const aberto = expandirTudo || abertos.has(p.pedido);
     const outras = [...p.tags].filter(t => t !== p.status).map(tag).join('');
-    let h = `<tr class="ord ${aberto ? 'aberto' : ''}" data-ped="${p.pedido}" style="--c:${STATUS[p.status].cor}">
-      <td><span class="seta">›</span> <b>${p.pedido}</b></td><td class="cli" title="${esc(p.cliente)} · ${esc(p.nome)}">${esc(p.nome)}</td>
+    let h = `<tr class="ord ${aberto ? 'aberto' : ''}" data-ped="${esc(p.pedido)}" style="--c:${STATUS[p.status].cor}">
+      <td><span class="seta">›</span> <b>${esc(p.pedido)}</b></td><td class="cli" title="${esc(p.cliente)} · ${esc(p.nome)}">${esc(p.nome)}</td>
       <td>${esc(p.estado)}</td><td class="cid" title="${esc(p.cidade)}">${esc(p.cidade)}</td><td>${esc(p.canal)}</td><td>${esc(p.frete)}</td>
       <td>${p.parcial ? 'Sim' : '<span class="nao">Não</span>'}</td>
       <td class="st">${pill(p.status)} ${outras}</td><td>${[...p.wms].map(esc).join(', ')}</td>
@@ -545,7 +545,7 @@ function tabelaPedidos(peds, expandirTudo) {
       h += `<tr class="det"><td colspan="${COLS.length}"><table><thead><tr>
         <th>Ln</th><th>Produto</th><th>UM</th><th class="num">Pedido</th><th class="num">Enviado</th><th class="num">Backorder</th>
         <th class="num">Disponível</th><th class="num">Saldo</th><th class="num" title="Estoque dividido por data de entrega, do pedido mais antigo para o mais novo">Fila (data de entrega)</th><th>WMS</th><th>PS</th><th>Retenção</th><th class="num">m³</th><th class="num">Valor pend.</th></tr></thead><tbody>
-        ${p.linhas.map(l => `<tr class="${l.agotado ? 'agot' : ''}"><td>${l.linha}</td><td>${esc(l.produto)}</td><td>${esc(l.um)}</td>
+        ${p.linhas.map(l => `<tr class="${l.agotado ? 'agot' : ''}"><td>${esc(l.linha)}</td><td>${esc(l.produto)}</td><td>${esc(l.um)}</td>
           <td class="num">${fmt(l.qPed)}</td><td class="num">${fmt(l.qEnv)}</td><td class="num">${fmt(l.backorder)}</td>
           <td class="num">${fmt(l.dispo)}</td><td class="num ${l.agotado ? 'late' : ''}">${fmt(l.saldo)}${l.agotado ? ` <span title="${l.estoqueBaixo ? `Estoque no WMS de ${fmt(l.dispo)}: ${ESTOQUE_MINIMO} ou menos já conta como agotado` : 'Estoque menor que o pedido'}">AGOTADO${l.estoqueBaixo ? ' (estoque ≤ ' + ESTOQUE_MINIMO + ')' : ''}</span>` : ''}</td>
           <td class="num ${l.faltaFila ? 'warn' : ''}" title="${l.posFila ? `${l.posFila}º na fila deste produto. Pedidos com entrega antes usam ${fmt(l.consumoAntes)} de ${fmt(l.dispo)} disponíveis.` : 'Sem backorder'}">${l.faltaFila ? `faltam ${fmt(l.faltaFila)}` : l.posFila ? `ok (sobram ${fmt(l.saldoFila)})` : ''}</td>

@@ -63,9 +63,9 @@ def entrar(api_key, email, senha):
     return r["idToken"]
 
 
-def ler_doc(projeto, caminho, token):
+def ler_doc(projeto, caminho, token, opcional=False):
     st, r = http(f"https://firestore.googleapis.com/v1/projects/{projeto}/databases/(default)/documents/{caminho}", token=token)
-    if st == 404:
+    if st == 404 or (opcional and st == 403):
         return None
     if st != 200:
         sys.exit(f"Não consegui ler {caminho}: {r}")
@@ -130,10 +130,16 @@ def main():
     email = usuario if "@" in usuario else f"{usuario.lower()}@{dominio}"
     token = entrar(api_key, email, senha)
 
-    cfg = ler_doc(projeto, "config/alertas", token) or {}
-    webhook = valor(cfg.get("webhook")) or ""
+    # O link fica em config/alertasLink (só admin e robô leem). Se ainda não existir, vale o antigo em config/alertas.
+    link = ler_doc(projeto, "config/alertasLink", token, opcional=True)
+    if link is not None:
+        webhook = valor(link.get("webhook")) or ""
+    else:
+        cfg = ler_doc(projeto, "config/alertas", token) or {}
+        webhook = valor(cfg.get("webhook")) or ""
     if not webhook:
-        print("Lembretes desligados (sem link do Workflow em config/alertas).")
+        print("Lembretes desligados (sem link do Workflow)." if link is not None
+              else "Sem link do Workflow: lembretes desligados, ou o robô sem acesso ao config/alertasLink (confira ehRobo no firestore.rules).")
         return
 
     resumo = ler_doc(projeto, "alertas/resumo", token)

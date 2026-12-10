@@ -52,6 +52,8 @@ index.html          telas (login, painel, usuários)
 manual.html         manual do usuário (botão Ajuda no topo)
 css/estilo.css      visual no padrão Corporativo Darnel
 js/config.js        dados do projeto Firebase e perfis
+js/tema.js          aplica o tema claro/escuro antes de desenhar a página
+js/firebase.js      carrega o Firebase e deixa as funções para os outros scripts
 js/nuvem.js         envio e leitura da carteira no Firestore
 js/app.js           leitura das planilhas, regras, filtros, tabelas e exportação
 js/analise.js       aba Pedidos em análise (PS × WMS × BI e histórico diário)
@@ -73,3 +75,14 @@ Planilhas (`.xlsx`, `.xls`, `.csv`) estão no `.gitignore` porque têm dados de 
 
 Administrador faz tudo e cadastra usuários. Carteira carrega e exclui as planilhas. Consulta só visualiza.
 A configuração do Firebase está em [docs/CONFIGURACAO-FIREBASE.md](docs/CONFIGURACAO-FIREBASE.md).
+
+## Segurança
+
+O código de um site roda no navegador de quem acessa, então qualquer pessoa pode abrir as ferramentas do navegador e ler o JavaScript. Não há segredo no código: a `apiKey` do Firebase só identifica o projeto. O que protege os dados é o login e o `firestore.rules`, que o servidor do Google aplica a cada leitura e gravação, venha do site ou do console do navegador.
+
+- Sem login ativo ninguém lê nada. Consulta só lê; Carteira grava carteira, análise e cartão do Teams; só o Administrador mexe em usuários e na configuração dos lembretes.
+- As regras validam o que é gravado: nomes de documento esperados (`carteira/atual`, `alertas/resumo`, dias `AAAA-MM-DD`), campos e tipos do cadastro de usuários, e o link do Teams só de `powerplatform.com` ou `logic.azure.com`. O administrador não altera o próprio cadastro (não se tranca fora sem querer).
+- O link do Workflow do Teams fica em `config/alertasLink`, que só o Administrador e o robô leem. Quem tem esse link consegue postar no grupo.
+- Todo texto que vem das planilhas passa por `esc()` antes de ir para a tela, para que uma célula com HTML não vire código.
+- `index.html` e `manual.html` têm uma Content-Security-Policy: só rodam scripts do próprio site e do Firebase (gstatic), e só conversam com o Google e com o Teams. Não há script embutido no HTML.
+- Senhas e o token do robô ficam nos segredos do GitHub (`ROBO_USUARIO`, `ROBO_SENHA`), nunca no código.

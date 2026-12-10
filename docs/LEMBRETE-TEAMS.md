@@ -10,15 +10,15 @@ A cada 2 horas, de segunda a sexta, às 8h, 10h, 12h, 14h, 16h e 18h (Brasília)
 ## Como funciona
 
 1. Toda vez que alguém do perfil Carteira ou Administrador carrega as planilhas, o site monta o cartão e grava em `alertas/resumo` no Firestore.
-2. O GitHub Actions roda `automacao/alerta_teams.py` nos horários acima. O script entra com o usuário do robô, lê o cartão e o link do Workflow (`config/alertas`), coloca a hora e envia.
+2. O GitHub Actions roda `automacao/alerta_teams.py` nos horários acima. O script entra com o usuário do robô, lê o cartão e o link do Workflow (`config/alertasLink`), coloca a hora e envia.
 3. O Workflow do Teams (Power Automate) publica o cartão no chat.
 
 Se ninguém carregou as planilhas no dia, o cartão sai com os dados da última carga e o aviso "as planilhas de hoje ainda não foram carregadas".
 
 ## Configuração (uma vez)
 
-1. **Regras do Firestore.** Copie o `firestore.rules` no console do Firebase (Firestore Database > Regras > Publicar). Ele libera `alertas/` e `config/alertas`.
-2. **Usuário do robô.** No site, como Administrador, em Usuários, crie um usuário de perfil **Consulta**, por exemplo login `robo.alertas`, com uma senha forte.
+1. **Regras do Firestore.** Copie o `firestore.rules` no console do Firebase (Firestore Database > Regras > Publicar). Ele libera `alertas/`, `config/alertas` (quem marcar) e `config/alertasLink` (o link do Workflow, que só o Administrador e o robô leem).
+2. **Usuário do robô.** No site, como Administrador, em Usuários, crie um usuário de perfil **Consulta**, com login `robo.alertas` e uma senha forte. O `firestore.rules` libera o link do Workflow só para esse login (função `ehRobo`); se usar outro login, mude lá também e publique as regras de novo.
 3. **Segredos no GitHub.** No repositório, em Settings > Secrets and variables > Actions > New repository secret, crie:
    - `ROBO_USUARIO`: o login do robô (ex.: `robo.alertas`);
    - `ROBO_SENHA`: a senha dele.

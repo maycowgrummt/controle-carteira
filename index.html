@@ -3,18 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://*.powerplatform.com https://*.logic.azure.com; frame-src https://controle-carteira-81ba0.firebaseapp.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Controle de Carteira | Darnel</title>
 <link rel="icon" type="image/png" href="img/favicon-64.png">
 <meta name="theme-color" content="#004f86" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#04213a" media="(prefers-color-scheme: dark)">
 <!-- aplica o tema antes de renderizar -->
-<script>
-  (function(){ try{
-    var t = localStorage.getItem('carteira_tema');
-    if (t === 'claro') document.documentElement.setAttribute('data-theme','light');
-    if (t === 'escuro') document.documentElement.setAttribute('data-theme','dark');
-  }catch(e){} })();
-</script>
+<script src="js/tema.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
@@ -198,17 +194,7 @@
 <script src="lib/xlsx.full.min.js"></script>
 <script defer src="js/config.js"></script>
 <!-- Firebase: as funções ficam no window para os outros scripts usarem -->
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocs, collection, query, where, onSnapshot, writeBatch, serverTimestamp, orderBy, limit, deleteDoc, updateDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-const fbApp = initializeApp(firebaseConfig);
-Object.assign(window, {
-  initializeApp, getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword,
-  doc, getDoc, getDocs, collection, query, where, onSnapshot, writeBatch, serverTimestamp, orderBy, limit, deleteDoc, updateDoc, setDoc,
-  auth: getAuth(fbApp), db: getFirestore(fbApp),
-});
-</script>
+<script type="module" src="js/firebase.js"></script>
 <script defer src="js/nuvem.js"></script>
 <script defer src="js/excel.js"></script>
 <script defer src="js/app.js"></script>

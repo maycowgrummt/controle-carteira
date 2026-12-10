@@ -125,8 +125,14 @@ function lerPessoas(txt) {
 
 $('#btnTeams').onclick = async () => {
   if (!ehAdmin()) return;
+  // O link do Workflow fica em config/alertasLink, que só o Administrador e o robô leem.
+  // config/alertas guarda só quem marcar (@). Link antigo gravado em config/alertas ainda vale até salvar de novo.
   let cfg = { webhook: '', pessoas: [] };
-  try { const s = await getDoc(doc(db, 'config', 'alertas')); if (s.exists()) cfg = { ...cfg, ...s.data() }; }
+  try {
+    const [s, l] = await Promise.all([getDoc(doc(db, 'config', 'alertas')), getDoc(doc(db, 'config', 'alertasLink'))]);
+    if (s.exists()) cfg = { ...cfg, ...s.data() };
+    if (l.exists()) cfg.webhook = l.data().webhook || '';
+  }
   catch (e) { return toast('Sem acesso à configuração dos alertas: ' + authMsg(e), true); }
   abrirModal(`${cabecalho('bell-ring', 'Lembretes no Teams')}
   <div class="bd alertas-cfg">
@@ -161,8 +167,12 @@ $('#btnTeams').onclick = async () => {
   $('#alSalvar').onclick = async () => {
     const c = ler(); if (!c) return;
     try {
-      await setDoc(doc(db, 'config', 'alertas'), { ...c, por: SESSAO.perfil.nome, em: agoraTexto() });
-      CONFIG_ALERTAS = c;
+      const quem = { por: SESSAO.perfil.nome, em: agoraTexto() };
+      const b = writeBatch(db);
+      b.set(doc(db, 'config', 'alertasLink'), { webhook: c.webhook, ...quem });
+      b.set(doc(db, 'config', 'alertas'), { pessoas: c.pessoas, ...quem });   // sem o link: ele fica só no alertasLink
+      await b.commit();
+      CONFIG_ALERTAS = { pessoas: c.pessoas };
       await salvarResumoAlerta();   // refaz o cartão com as pessoas novas
       toast(c.webhook ? 'Lembretes ligados.' : 'Lembretes desligados.');
       fecharModal();
