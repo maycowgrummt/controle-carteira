@@ -1,12 +1,14 @@
 # Lembrete no Teams dos pedidos atrasados e em análise.
-# A cada 2 horas, de segunda a sexta, às 8h, 10h, 12h, 14h, 16h e 18h de Brasília (o cron do GitHub é em UTC).
-# O GitHub pode atrasar alguns minutos em horários de muito uso.
+# Um lembrete a cada 2 horas, de segunda a sexta, nas faixas das 8h, 10h, 12h, 14h, 16h e 18h de Brasília.
+# O GitHub atrasa ou descarta agendamentos em horários de muito uso (principalmente na hora cheia). Por isso
+# o robô roda aos 7 e aos 37 minutos de cada hora e o script só envia se a faixa de 2 horas ainda não teve
+# lembrete. Se uma execução for descartada, a seguinte cobre. O cron é em UTC (Brasília + 3h).
 # Para testar na hora: aba Actions > Lembrete no Teams > Run workflow.
 name: Lembrete no Teams
 
 on:
   schedule:
-    - cron: "0 11,13,15,17,19,21 * * 1-5"
+    - cron: "7,37 11-21 * * 1-5"
   workflow_dispatch:
     inputs:
       forcar:
@@ -20,6 +22,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read   # para ver se a faixa de horário já teve lembrete
 
 jobs:
   lembrete:
@@ -35,4 +38,5 @@ jobs:
           ROBO_USUARIO: ${{ secrets.ROBO_USUARIO }}
           ROBO_SENHA: ${{ secrets.ROBO_SENHA }}
           FORCAR: ${{ github.event_name == 'workflow_dispatch' && inputs.forcar }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: python automacao/alerta_teams.py

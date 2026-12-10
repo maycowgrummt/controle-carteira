@@ -28,8 +28,8 @@ Se ninguém carregou as planilhas no dia, o cartão sai com os dados da última 
 
 ## Observações
 
-- O GitHub pode atrasar o agendamento alguns minutos em horários de muito uso.
+- O GitHub atrasa ou descarta agendamentos em horários de muito uso, principalmente na hora cheia. Por isso o robô roda aos 7 e aos 37 minutos de cada hora e só envia se a faixa de 2 horas (8h, 10h, 12h, 14h, 16h, 18h) ainda não teve lembrete. Se uma execução for descartada, a seguinte cobre, e o lembrete pode chegar até 1h30 depois do horário da faixa.
 - Feriados não são considerados: o lembrete sai em qualquer dia útil.
 - Em repositório público, o GitHub pausa agendamentos depois de 60 dias sem nenhum commit. Se isso acontecer, ele avisa por e-mail; basta reativar em Actions > Lembrete no Teams > Enable workflow.
-- Para desligar, apague o link no botão Teams e salve. Para mudar os horários, altere o `cron` em `.github/workflows/lembrete-teams.yml` (o horário é UTC: Brasília + 3h).
+- Para desligar, apague o link no botão Teams e salve. Para mudar os horários, altere o `cron` em `.github/workflows/lembrete-teams.yml` (o horário é UTC: Brasília + 3h) e a função `faixa` em `automacao/alerta_teams.py`.
 - Se um envio falhar, o GitHub manda e-mail para o dono do repositório com o motivo.

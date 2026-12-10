@@ -1,6 +1,8 @@
 """Lembrete no Teams dos pedidos atrasados e em análise.
 
-Roda no GitHub Actions (.github/workflows/lembrete-teams.yml) a cada 2 horas, de segunda a sexta, das 8h às 18h.
+Roda no GitHub Actions (.github/workflows/lembrete-teams.yml) aos 7 e 37 minutos de cada hora, das 8h às 18h,
+de segunda a sexta, e envia um lembrete por faixa de 2 horas (8h, 10h, 12h, 14h, 16h, 18h). Se o GitHub descartar
+uma execução, a seguinte cobre.
 O site monta o cartão a cada carga das planilhas e grava em alertas/resumo. Este script só:
   1. entra no Firebase com o usuário do robô (perfil Consulta, criado no site);
   2. lê o cartão (alertas/resumo) e o link do Workflow do Teams (config/alertas);
@@ -86,12 +88,39 @@ def valor(campo):
     return None
 
 
+def faixa(agora):
+    """Início da faixa de 2 horas (8h, 10h, ... 18h) em que o horário cai."""
+    return agora.replace(hour=agora.hour - (agora.hour % 2), minute=0, second=0, microsecond=0)
+
+
+def faixa_ja_enviada(inicio):
+    """Vê no GitHub se outra execução agendada desta faixa já terminou com sucesso (e portanto já enviou)."""
+    repo, token, eu = os.environ.get("GITHUB_REPOSITORY"), os.environ.get("GITHUB_TOKEN"), os.environ.get("GITHUB_RUN_ID")
+    if not repo or not token:
+        return False
+    desde = inicio.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    url = (f"https://api.github.com/repos/{repo}/actions/workflows/lembrete-teams.yml/runs"
+           f"?event=schedule&status=success&created=%3E%3D{desde}&per_page=20")
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            runs = json.loads(r.read().decode("utf-8")).get("workflow_runs", [])
+    except Exception as e:  # sem resposta do GitHub: melhor enviar do que ficar sem lembrete
+        print(f"Não consegui consultar as execuções anteriores ({e}). Envio mesmo assim.")
+        return False
+    return any(str(r.get("id")) != str(eu) for r in runs)
+
+
 def main():
     agora = datetime.now(fuso_brasilia())
     forcar = os.environ.get("FORCAR", "").lower() in ("1", "true", "sim")
     # O agendamento do GitHub pode atrasar alguns minutos: vale até 18h59.
     if not forcar and (agora.weekday() > 4 or not 8 <= agora.hour <= 18):
         print(f"Fora do horário ({agora:%a %H:%M}). Nada a enviar.")
+        return
+
+    if not forcar and faixa_ja_enviada(faixa(agora)):
+        print(f"O lembrete da faixa das {faixa(agora):%Hh} já foi enviado. Nada a fazer.")
         return
 
     usuario, senha = os.environ.get("ROBO_USUARIO", "").strip(), os.environ.get("ROBO_SENHA", "")
