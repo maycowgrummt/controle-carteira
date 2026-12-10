@@ -397,7 +397,7 @@ table.users .avatar{margin-right:8px;width:26px;height:26px;font-size:10px;box-s
 .an-filtros{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
 .an-busca{margin-left:auto;min-width:240px}
 .an-mat{display:inline-block;font-size:11.5px;font-weight:700;border-radius:5px;padding:1px 6px;margin:1px 0;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c);white-space:nowrap}
-.an-mat.agnp{--c:var(--st-agnp)} .an-mat.ag{--c:var(--st-ag)} .an-mat.ret{--c:var(--perigo)} .an-mat.agend{--c:var(--st-agend)}
+.an-mat.agnp{--c:var(--st-agnp)} .an-mat.ag{--c:var(--st-ag)} .an-mat.fila{--c:#b45309} .an-mat.ret{--c:var(--perigo)} .an-mat.agend{--c:var(--st-agend)}
 .an-mat.dreq{--c:var(--st-dreq)} .an-mat.pal{--c:var(--st-pal)} .an-mat.obs{--c:var(--marca)} .an-mat.sem{--c:var(--texto-3)}
 .an-mat-td{white-space:normal!important;min-width:170px;max-width:220px}
 .an-mat-det{font-size:11.5px;color:var(--texto-2);margin:1px 0 3px;line-height:1.3}

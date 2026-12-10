@@ -170,6 +170,39 @@ async function receberArquivos(files) {
 }
 
 // ===================== PROCESSAMENTO =====================
+// Anotação manual da planilha: coluna OBS (planilhas novas) ou Coluna1 (antigas).
+// "AGOTADO" sozinho não entra: a planilha escreve isso quando BACK ORDER é negativo, e o sistema já calcula.
+function obsDaPlanilha(r) {
+  const t = String(r.OBS ?? r.Coluna1 ?? '').trim();
+  return norm(t) === 'AGOTADO' ? '' : t;
+}
+
+/* Fila de estoque por data de entrega.
+ * O disponível de cada produto (Qtde_Status_DISPO) é dividido entre todas as linhas abertas, da DataEntrega
+ * mais antiga para a mais nova (empate: pedido e linha). A linha que chega quando o estoque já acabou fica
+ * "sem estoque na fila", mesmo que sozinha coubesse no estoque. É informação extra: não muda o agotado da gestão. */
+function calcularFila(linhas) {
+  const porProduto = new Map();
+  for (const l of linhas) {
+    l.saldoFila = l.dispo - l.backorder; l.faltaFila = 0; l.posFila = 0; l.consumoAntes = 0;
+    if (!l.produto || l.backorder <= 0) continue;
+    if (!porProduto.has(l.produto)) porProduto.set(l.produto, []);
+    porProduto.get(l.produto).push(l);
+  }
+  const t = d => d ? d.getTime() : Infinity;
+  for (const lista of porProduto.values()) {
+    lista.sort((a, b) => t(a.dataEntrega) - t(b.dataEntrega) || a.pedido.localeCompare(b.pedido) || a.linha - b.linha);
+    let usado = 0;
+    lista.forEach((l, i) => {
+      l.posFila = i + 1;
+      l.consumoAntes = usado;
+      usado += l.backorder;
+      l.saldoFila = l.dispo - usado;
+      l.faltaFila = l.saldoFila < 0 ? Math.min(l.backorder, -l.saldoFila) : 0;
+    });
+  }
+}
+
 function processar() {
   const agenda = AGENDA || new Map();
   LINHAS = PEDIDOS_RAW.filter(r => r.Pedido).map(r => {
@@ -196,7 +229,7 @@ function processar() {
       retPed: norm(r.RetencaoPedido) === 'NAO' ? '' : String(r.RetencaoPedido || '').trim(),
       retLin: norm(r.RetencaoLinha) === 'NAO' ? '' : String(r.RetencaoLinha || '').trim(),
       statusPS: r.StatusPS, wms: r.StatusWMS || '',
-      obs: String(r.Coluna1 ?? '').trim(),   // anotação manual da planilha (coluna sem nome, "Coluna1")
+      obs: obsDaPlanilha(r),
       cita, semCita: !cita,
       calendario: r['Calendarização'] && r['Calendarização'] !== '#N/A' ? r['Calendarização'] : '',
       precisaAgenda: agenda.has(norm(r.Cliente)),
@@ -205,6 +238,8 @@ function processar() {
       industria: norm(r.Canal) === 'INDUSTRIA',
     };
   });
+
+  calcularFila(LINHAS);
 
   // Regra da gestora: se o cliente não aceita parcial e uma linha está agotada,
   // o pedido inteiro fica travado e todas as linhas entram no status AGNP.
@@ -248,7 +283,8 @@ function montarFiltros() {
   const g = $('#fGestao'), atual = g.value;
   g.innerHTML = '<option value="">Status gestão: todos</option>' +
     '<option value="AGOTADOS">Agotado (todos)</option>' +
-    ORDEM.map(k => `<option value="${k}">${STATUS[k].nome}</option>`).join('');
+    ORDEM.map(k => `<option value="${k}">${STATUS[k].nome}</option>`).join('') +
+    '<option value="FILA">Sem estoque na fila (data de entrega)</option>';
   g.value = atual;
 }
 // Botões de frete: dá para marcar mais de um. CIF, FOB, FCA e EX vêm primeiro; outros tipos aparecem depois.
@@ -289,7 +325,7 @@ function aplicarFiltros() {
   const u = $('#fUnidade').value, c = $('#fCanal').value, e = $('#fEstado').value,
         w = $('#fWms').value, g = $('#fGestao').value, b = norm($('#fBusca').value),
         atr = $('#fAtraso').value;
-  const noStatus = l => !g || (g === 'AGOTADOS' ? l.tags.includes('AG') || l.tags.includes('AGNP') : l.tags.includes(g));
+  const noStatus = l => !g || (g === 'AGOTADOS' ? l.tags.includes('AG') || l.tags.includes('AGNP') : g === 'FILA' ? l.faltaFila > 0 : l.tags.includes(g));
   const lista = listaDaBusca(), naLista = lista && new Set(lista);
   const noAtraso = l => !atr || (atr === 'sim' ? l.diasAtraso > 0 : l.diasAtraso <= 0);
   // O período compara só o dia (AAAA-MM-DD) e ignora a hora.
@@ -317,11 +353,12 @@ function agruparPedidos(linhas) {
             canal: l.canal, unidade: l.unidade, rep: l.rep, parcial: l.parcial, frete: l.frete,
             dataEntrega: l.dataEntrega, statusEntrega: l.statusEntrega, diasAtraso: l.diasAtraso,
             cita: l.cita, precisaAgenda: l.precisaAgenda, calendario: l.calendario,
-            linhas: [], nAgot: 0, vol: 0, peso: 0, valor: 0, wms: new Set(), tags: new Set(), volSusp: false };
+            linhas: [], nAgot: 0, nFila: 0, vol: 0, peso: 0, valor: 0, wms: new Set(), tags: new Set(), volSusp: false };
       m.set(l.pedido, p);
     }
     p.linhas.push(l);
     if (l.agotado) p.nAgot++;
+    if (l.faltaFila > 0) p.nFila++;
     p.vol += volConta(l); p.peso += l.peso; p.valor += l.valorPend;
     p.wms.add(l.wms); l.tags.forEach(t => p.tags.add(t));
     p.diasAtraso = Math.max(p.diasAtraso, l.diasAtraso);
@@ -471,7 +508,7 @@ function renderPedidos() {
 const COLS = [
   ['pedido', 'Pedido'], ['nome', 'Cliente'], ['estado', 'UF'], ['cidade', 'Cidade'], ['canal', 'Canal'], ['frete', 'Frete'],
   ['parcial', 'Parcial'], ['status', 'Status gestão'], ['wms', 'WMS'], ['cita', 'Cita'],
-  ['dataEntrega', 'Entrega'], ['diasAtraso', 'Atraso (d)', 1], ['nLinhas', 'Linhas', 1], ['nAgot', 'Agot.', 1],
+  ['dataEntrega', 'Entrega'], ['diasAtraso', 'Atraso (d)', 1], ['nLinhas', 'Linhas', 1], ['nAgot', 'Agot.', 1], ['nFila', 'Fila', 1],
   ['vol', 'm³', 1], ['valor', 'Valor pend.', 1],
 ];
 // Ordena os pedidos pela coluna clicada na tabela. A exportação usa a mesma ordem.
@@ -496,16 +533,17 @@ function tabelaPedidos(peds, expandirTudo) {
       <td class="st">${pill(p.status)} ${outras}</td><td>${[...p.wms].map(esc).join(', ')}</td>
       <td>${p.cita ? fdata(p.cita) : (p.precisaAgenda ? '<span class="warn">SEM CITA</span>' : '')}</td>
       <td>${fdata(p.dataEntrega)}</td><td class="num ${p.diasAtraso > 0 ? 'late' : ''}">${p.diasAtraso || ''}</td>
-      <td class="num">${p.linhas.length}</td><td class="num ${p.nAgot ? 'late' : ''}">${p.nAgot || ''}</td>
+      <td class="num">${p.linhas.length}</td><td class="num ${p.nAgot ? 'late' : ''}">${p.nAgot || ''}</td><td class="num ${p.nFila ? 'warn' : ''}" title="Linhas sem estoque na fila por data de entrega">${p.nFila || ''}</td>
       <td class="num">${fmt(p.vol, 2)}${p.volSusp ? ' <span class="warn" title="Volume suspeito em alguma linha">!</span>' : ''}</td>
       <td class="num">${brl(p.valor)}</td></tr>`;
     if (aberto) {
       h += `<tr class="det"><td colspan="${COLS.length}"><table><thead><tr>
         <th>Ln</th><th>Produto</th><th>UM</th><th class="num">Pedido</th><th class="num">Enviado</th><th class="num">Backorder</th>
-        <th class="num">Disponível</th><th class="num">Saldo</th><th>WMS</th><th>PS</th><th>Retenção</th><th class="num">m³</th><th class="num">Valor pend.</th></tr></thead><tbody>
+        <th class="num">Disponível</th><th class="num">Saldo</th><th class="num" title="Estoque dividido por data de entrega, do pedido mais antigo para o mais novo">Fila (data de entrega)</th><th>WMS</th><th>PS</th><th>Retenção</th><th class="num">m³</th><th class="num">Valor pend.</th></tr></thead><tbody>
         ${p.linhas.map(l => `<tr class="${l.agotado ? 'agot' : ''}"><td>${l.linha}</td><td>${esc(l.produto)}</td><td>${esc(l.um)}</td>
           <td class="num">${fmt(l.qPed)}</td><td class="num">${fmt(l.qEnv)}</td><td class="num">${fmt(l.backorder)}</td>
           <td class="num">${fmt(l.dispo)}</td><td class="num ${l.agotado ? 'late' : ''}">${fmt(l.saldo)}${l.agotado ? ' AGOTADO' : ''}</td>
+          <td class="num ${l.faltaFila ? 'warn' : ''}" title="${l.posFila ? `${l.posFila}º na fila deste produto. Pedidos com entrega antes usam ${fmt(l.consumoAntes)} de ${fmt(l.dispo)} disponíveis.` : 'Sem backorder'}">${l.faltaFila ? `faltam ${fmt(l.faltaFila)}` : l.posFila ? `ok (sobram ${fmt(l.saldoFila)})` : ''}</td>
           <td>${esc(l.wms)}</td><td>${esc(l.statusPS)}</td><td>${esc([l.retPed, l.retLin].filter(Boolean).join(' '))}</td>
           <td class="num">${fmt(l.vol, 3)}${l.volSuspeito ? ' <span class="warn">!</span>' : ''}</td><td class="num">${brl(l.valorPend)}</td></tr>`).join('')}
         </tbody></table></td></tr>`;
@@ -583,7 +621,7 @@ async function exportar() {
     'Outras regras': [...p.tags].filter(t => t !== p.status).map(t => STATUS[t].nome).join(' | '),
     'Status WMS': [...p.wms].join(', '),
     Cita: p.cita || (p.precisaAgenda ? 'SEM CITA' : ''), 'Data entrega': dataXl(p.dataEntrega),
-    'Dias atraso': p.diasAtraso, Linhas: p.linhas.length, 'Linhas agotadas': p.nAgot,
+    'Dias atraso': p.diasAtraso, Linhas: p.linhas.length, 'Linhas agotadas': p.nAgot, 'Linhas sem estoque na fila': p.nFila,
     'Volume m³': +p.vol.toFixed(3), 'Peso kg': +p.peso.toFixed(1), 'Valor pendente': +p.valor.toFixed(2),
   }));
 
@@ -596,6 +634,8 @@ async function exportar() {
     'Status entrega': l.statusEntrega, 'Dias atraso': l.diasAtraso,
     Produto: l.produto, UM: l.um, 'Qtd pedido': l.qPed, 'Qtd enviada': l.qEnv, Backorder: l.backorder,
     Disponível: l.dispo, Saldo: l.saldo, Agotado: l.agotado ? 'AGOTADO' : '',
+    'Posição na fila': l.posFila || '', 'Usado antes na fila': l.posFila ? l.consumoAntes : '', 'Saldo na fila': l.posFila ? l.saldoFila : '',
+    'Falta na fila': l.faltaFila || '', Observação: l.obs,
     'Status WMS': l.wms, 'Status PS': l.statusPS, Cita: l.cita || (l.precisaAgenda ? 'SEM CITA' : ''),
     'Precisa agenda': l.precisaAgenda ? 'Sim' : '', 'Retenção pedido': l.retPed, 'Retenção linha': l.retLin,
     'Volume m³': l.vol, 'Volume suspeito': l.volSuspeito ? 'Sim' : '', 'Peso kg': l.peso,
@@ -682,7 +722,7 @@ colarLista($('#fBusca'), peds => {
   $('#fBusca').value = peds.join(' ');
   render();
   const tem = new Set(LINHAS.map(l => l.pedido)), fora = peds.filter(p => !tem.has(p));
-  toast(`${fmt(peds.length)} pedidos colados` + (fora.length ? `. ${fmt(fora.length)} não estão na carteira: ${fora.slice(0, 5).join(', ')}${fora.length > 5 ? '…' : ''}` : ', todos na carteira'), !!fora.length);
+  toast(`${fmt(peds.length)} pedidos colados` + (fora.length ? `. ${fmt(fora.length)} ${fora.length === 1 ? 'não está' : 'não estão'} na carteira: ${fora.slice(0, 5).join(', ')}${fora.length > 5 ? '…' : ''}` : ', todos na carteira'), !!fora.length);
 });
 $('#btnLimpar').onclick = () => {
   ['#fUnidade', '#fCanal', '#fEstado', '#fWms', '#fGestao', '#fAtraso', '#fBusca', '#fDataDe', '#fDataAte'].forEach(s => $(s).value = '');

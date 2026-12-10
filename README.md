@@ -36,6 +36,7 @@ Aba que compara os pedidos com StatusWMS = Analise na PS × WMS e na planilha "L
 - Atraso no BI: `Dta. Limite` até o dia, inclusive. Quem vence hoje aparece separado.
 - O BI é um recorte filtrado da carteira (os filtros vêm escritos no topo do arquivo). Por isso costuma ter menos pedidos em análise que a PS × WMS.
 - Motivo da análise pelo `StatusPS`: até 20 é comercial, 30 ou mais é logístico. Se as linhas do pedido tiverem status diferentes, vale o menor.
+- Fila de estoque (informativa): o Qtde_Status_DISPO de cada produto é dividido entre todas as linhas abertas por DataEntrega, da mais antiga para a mais nova. A linha que fica sem estoque aparece como "sem estoque na fila". Não muda a regra de agotado.
 - Motivo do atraso pela PS × WMS: agotado com ou sem parcial (Qtde_Status_DISPO − Backorder < 0 e SHIP_PARTIAL_FLAG), retenção, agenda sem cita, indústria, paletizado e a anotação da Coluna1.
 
 ## Pastas

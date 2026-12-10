@@ -65,10 +65,11 @@ function retratoPS() {
       p: l.pedido, cli: l.cliente, nome: l.nome, canal: l.canal, uf: l.estado, cid: l.cidade, frete: l.frete,
       parcial: l.parcial, un: l.unidade, dped: diaISO(l.dataPedido), lib: diaISO(l.liberPed), ent: diaISO(l.dataEntrega), lim,
       cita: l.cita ? diaISO(l.cita) : '', linhas: 0, agot: 0, valor: 0, peso: 0, vol: 0, dias: 0, atr: 0, sps: null,
-      itensAgot: [], ret: [], obs: [], agend: 0, dreq: 0, pal: 0,
+      itensAgot: [], itensFila: [], ret: [], obs: [], agend: 0, dreq: 0, pal: 0,
     });
     // dados para o motivo do atraso
     if (l.agotado) p.itensAgot.push([l.produto, +(-l.saldo).toFixed(2), l.um]);
+    else if (l.faltaFila > 0) p.itensFila.push([l.produto, +l.faltaFila.toFixed(2), l.um]);
     for (const r of [l.retPed, l.retLin]) if (r && !p.ret.includes(r)) p.ret.push(r);
     if (l.obs && !p.obs.includes(l.obs)) p.obs.push(l.obs);
     if (l.precisaAgenda && l.semCita) p.agend = 1;
@@ -128,7 +129,7 @@ const motivoPSHtml = (m, daCarteira) => m
 // Motivo do atraso de um pedido em análise, pelo que a PS × WMS traz (mesmas regras da carteira).
 // Volta a lista de motivos, do mais forte para o mais fraco. Vazio = a planilha não explica.
 const MOTIVOS_ATRASO = {
-  agnp: 'Agotado e não aceita parcial', ag: 'Item agotado (aceita parcial)', ret: 'Retido',
+  agnp: 'Agotado e não aceita parcial', ag: 'Item agotado (aceita parcial)', fila: 'Sem estoque na fila', ret: 'Retido',
   agend: 'Aguardando agendamento', dreq: 'Entrega na data requerida (indústria)', pal: 'Paletizado',
   obs: 'Anotação na planilha', sem: 'Sem motivo na planilha',
 };
@@ -139,6 +140,10 @@ function motivosAtraso(p) {
   const n = p.itensAgot.length;
   if (n && !p.parcial) m.push(['agnp', `Agotado e não aceita parcial: ${n} de ${p.linhas} ${p.linhas === 1 ? 'linha' : 'linhas'} sem estoque, o pedido inteiro fica parado. Faltando: ${itens}.`, `Faltando: ${itens}`]);
   else if (n) m.push(['ag', `Item agotado: ${n} de ${p.linhas} ${p.linhas === 1 ? 'linha' : 'linhas'} sem estoque. Faltando: ${itens}.`, `Faltando: ${itens}`]);
+  if (p.itensFila?.length) {
+    const f = p.itensFila.map(([prod, falta, um]) => `${prod} (faltam ${fmt(falta)}${um ? ' ' + um : ''})`).join(', ');
+    m.push(['fila', `Sem estoque na fila por data de entrega: o estoque existe, mas pedidos com entrega antes já usam tudo. Faltando: ${f}.`, `Fila: ${f}`]);
+  }
   if (p.ret.length) m.push(['ret', `Retido: ${p.ret.join(', ')}.`, p.ret.join(', ')]);
   if (p.agend) m.push(['agend', 'Cliente exige agenda e o pedido ainda não tem data marcada (cita).']);
   if (p.dreq) m.push(['dreq', 'Canal indústria: entrega na data requerida.']);
@@ -456,7 +461,7 @@ function painelMotivos(c) {
     ${(() => { const q = Object.entries(m.porStatus).filter(([n]) => +n >= 40).reduce((t, [, v]) => t + v, 0);
       return `<p class="an-texto" style="margin:10px 0 0"><button class="btn sm" data-sps="ge40">${icone('filter')}StatusPS 40 ou mais: <b>${fmt(q)}</b> ${q === 1 ? 'pedido' : 'pedidos'}</button></p>`; })()}
     ${m.outros ? `<p class="note" style="margin:8px 0 0">${fmt(m.outros)} pedidos com StatusPS entre 21 e 29, fora das duas faixas.</p>` : ''}
-    <p class="an-regra">${icone('info')}Motivo do atraso, pela PS × WMS: agotado (Qtde_Status_DISPO menor que o Backorder), com ou sem parcial (SHIP_PARTIAL_FLAG); retenção (RetencaoPedido e RetencaoLinha); cliente que exige agenda sem cita; indústria; paletizado; e a anotação manual da planilha (Coluna1). Um pedido pode ter mais de um motivo.</p>
+    <p class="an-regra">${icone('info')}Motivo do atraso, pela PS × WMS: agotado (Qtde_Status_DISPO menor que o Backorder), com ou sem parcial (SHIP_PARTIAL_FLAG); sem estoque na fila (o estoque do item é dividido por data de entrega e os pedidos mais antigos já usam tudo); retenção (RetencaoPedido e RetencaoLinha); cliente que exige agenda sem cita; indústria; paletizado; e a anotação manual da planilha (OBS ou Coluna1). Um pedido pode ter mais de um motivo.</p>
     <p class="an-regra">${icone('info')}Vem da coluna StatusPS da planilha Pedidos Abertos (People). Só a PS × WMS tem essa coluna; para os pedidos que estão só no BI, a lista mostra o StatusPS que o pedido tem na carteira.</p>
   </div>`;
 }

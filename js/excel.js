@@ -38,7 +38,7 @@ const XL_TOM = {
   cinza: ['F1F3F6', '4B5563'], teal: ['CCFBF1', '0F766E'],
 };
 const XL_STATUS = { AGNP: 'vermelho', AG: 'laranja', PAL: 'roxo', AGEND: 'ambar', AGOK: 'verde', DREQ: 'azul', OK: 'cinza' };
-const XL_MOTIVO_ATRASO = { agnp: 'vermelho', ag: 'laranja', ret: 'vermelho', agend: 'ambar', dreq: 'azul', pal: 'roxo', obs: 'azul', sem: 'cinza' };
+const XL_MOTIVO_ATRASO = { agnp: 'vermelho', ag: 'laranja', fila: 'ambar', ret: 'vermelho', agend: 'ambar', dreq: 'azul', pal: 'roxo', obs: 'azul', sem: 'cinza' };
 
 const xlBorda = { style: 'thin', color: { rgb: XL.borda } };
 const xlBordas = { top: xlBorda, bottom: xlBorda, left: xlBorda, right: xlBorda };
@@ -59,6 +59,8 @@ function xlDestaque(col, v) {
   if (col === 'Outras regras' || col === 'Todas as regras') return { font: xlFonte({ color: { rgb: XL.cinza }, italic: true }) };
   if (col === 'Agotado' && t === 'AGOTADO') return xlTom('vermelho');
   if (col === 'Linhas agotadas' && +v > 0) return xlTom('vermelho');
+  if ((col === 'Linhas sem estoque na fila' || col === 'Falta na fila') && +v > 0) return xlTom('ambar');
+  if (col === 'Saldo na fila' && +v < 0) return { font: xlFonte({ bold: true, color: { rgb: XL_TOM.ambar[1] } }) };
   if (col === 'Aceita parcial' && t === 'Não') return { font: xlFonte({ bold: true, color: { rgb: XL_TOM.vermelho[1] } }) };
   if (col === 'Cita' && t === 'SEM CITA') return xlTom('ambar');
   if (col === 'Volume suspeito' && t === 'Sim') return xlTom('laranja');
