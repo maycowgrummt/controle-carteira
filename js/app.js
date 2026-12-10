@@ -162,6 +162,7 @@ async function receberArquivos(files) {
   try {
     ocupado(true, 'Atualizando os pedidos em análise…');
     await salvarAnalise({ ps: carteiraNova || cargaEhDeHoje(), psNova: carteiraNova, bi });
+    salvarResumoAlerta();   // alertas.js: cartão do lembrete no Teams (não espera)
     if (bi) {
       toast(LINHAS.length ? 'Planilha do BI carregada' : 'Planilha do BI carregada. Carregue também a Pedidos Abertos para comparar.');
       if (!$('#app').hidden) trocarAba('analise');

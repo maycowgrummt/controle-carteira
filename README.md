@@ -39,6 +39,12 @@ Aba que compara os pedidos com StatusWMS = Analise na PS × WMS e na planilha "L
 - Fila de estoque (informativa): o Qtde_Status_DISPO de cada produto é dividido entre todas as linhas abertas por DataEntrega, da mais antiga para a mais nova. A linha que fica sem estoque aparece como "sem estoque na fila". Não muda a regra de agotado.
 - Motivo do atraso pela PS × WMS: agotado com ou sem parcial (Qtde_Status_DISPO − Backorder < 0 ou Qtde_Status_DISPO ≤ 10, e SHIP_PARTIAL_FLAG), retenção, agenda sem cita, indústria, paletizado e a anotação da Coluna1.
 
+## Lembretes no Teams
+
+A cada 2 horas, em dias úteis das 8h às 18h, um cartão com os pedidos atrasados e em análise vai para um chat do Teams.
+O site monta o cartão a cada carga das planilhas (`alertas/resumo`); o GitHub Actions (`.github/workflows/lembrete-teams.yml`)
+roda `automacao/alerta_teams.py`, que lê o cartão e manda para o Workflow do Teams. Passo a passo em `docs/LEMBRETE-TEAMS.md`.
+
 ## Pastas
 
 ```

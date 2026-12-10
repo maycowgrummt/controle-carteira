@@ -58,6 +58,18 @@ service cloud.firestore {
       allow write: if podeAtualizar();
     }
 
+    // Lembrete no Teams: cartão pronto (alertas/resumo), gravado a cada carga das planilhas.
+    // O robô do GitHub entra com um usuário de Consulta para ler.
+    match /alertas/{d} {
+      allow read: if ativo();
+      allow write: if podeAtualizar();
+    }
+    // Link do Workflow do Teams e quem marcar (@). Só o administrador altera.
+    match /config/alertas {
+      allow read: if ativo();
+      allow write: if isAdmin();
+    }
+
     // Todo o resto fica fechado
   }
 }

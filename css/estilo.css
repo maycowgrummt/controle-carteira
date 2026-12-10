@@ -447,3 +447,10 @@ table.users .avatar{margin-right:8px;width:26px;height:26px;font-size:10px;box-s
 .an-mot small{font-weight:600;opacity:.8}
 .muted{color:var(--texto-3)}
 @media (max-width:900px){ .an-fontes,.an-comp,.an-mot-grade{grid-template-columns:1fr} }
+
+/* configuração dos lembretes no Teams */
+.alertas-cfg label{display:block;font-weight:700;font-size:13px;margin:10px 0 4px}
+.alertas-cfg input,.alertas-cfg textarea{width:100%}
+.alertas-cfg textarea{font:13px/1.4 inherit;font-family:inherit;padding:8px 10px;color:var(--texto);background:var(--superficie);border:1px solid var(--borda);border-radius:10px;resize:vertical}
+.alertas-cfg .note{margin:4px 0 0}
+.alertas-acoes{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}

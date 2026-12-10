@@ -39,7 +39,7 @@
   <nav class="indice">
     <a href="#entrar">1. Entrar</a><a href="#carregar">2. Carregar planilhas</a><a href="#tela">3. A tela</a>
     <a href="#status">4. Status</a><a href="#filtros">5. Filtros</a><a href="#tabela">6. Tabela</a>
-    <a href="#exportar">7. Exportar</a><a href="#analise">8. Pedidos em análise</a><a href="#duvidas">9. Dúvidas</a>
+    <a href="#exportar">7. Exportar</a><a href="#analise">8. Pedidos em análise</a><a href="#teams">9. Lembretes no Teams</a><a href="#duvidas">10. Dúvidas</a>
   </nav>
 
   <section class="sec" id="entrar">
@@ -143,8 +143,19 @@
     <p class="dica">Atraso na PS × WMS segue a coluna StatusEntrega_Transit (compara data e hora). No BI, conta como atrasado o pedido com data-limite até hoje, inclusive. Por isso quem vence hoje aparece atrasado no BI e no prazo na PS × WMS.</p>
   </section>
 
+  <section class="sec" id="teams">
+    <h2><span class="n">9</span>Lembretes no Teams</h2>
+    <p>De segunda a sexta, às 8h, 10h, 12h, 14h, 16h e 18h, chega no chat do Teams um cartão com os pedidos atrasados e em análise, os mais atrasados e o motivo de cada um, marcando os responsáveis. O cartão usa os dados da última carga das planilhas: se ninguém carregou no dia, ele avisa.</p>
+    <ol>
+      <li>No chat de grupo do Teams, clique em <b>…</b> &gt; <b>Fluxos de trabalho</b> (Workflows) e escolha <b>"Postar em um chat quando uma solicitação de webhook for recebida"</b>. Conclua e copie o link que aparece no final.</li>
+      <li>No sistema, como Administrador, clique no sino <span class="bt">Teams</span> do topo, cole o link e escreva quem marcar, um por linha: <code>Nome; e-mail do Teams</code>.</li>
+      <li>Clique em <span class="bt">Enviar teste agora</span>, confira o chat e clique em <span class="bt">Salvar</span>.</li>
+    </ol>
+    <p class="dica">Para desligar, apague o link e salve. A configuração do robô que envia (GitHub) está em docs/LEMBRETE-TEAMS.md.</p>
+  </section>
+
   <section class="sec" id="duvidas">
-    <h2><span class="n">9</span>Dúvidas comuns</h2>
+    <h2><span class="n">10</span>Dúvidas comuns</h2>
     <table>
       <tr><th>Situação</th><th>O que fazer</th></tr>
       <tr><td>"Nenhuma carteira carregada"</td><td>O setor de Carteira ainda não carregou as planilhas do dia. A tela atualiza sozinha quando carregarem.</td></tr>

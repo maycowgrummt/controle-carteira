@@ -91,6 +91,7 @@ function entrarNoSistema() {
   $('#uNome').textContent = p.nome;
   $('#uPerfil').textContent = PERFIS[p.perfil] || p.perfil;
   $('#btnUsers').hidden = !ehAdmin();
+  $('#btnTeams').hidden = !ehAdmin();
   show('raiz');
   iniciarApp();   // app.js
 }
