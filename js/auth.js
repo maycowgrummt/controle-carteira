@@ -90,8 +90,8 @@ function entrarNoSistema() {
   $('#uAvatar').style.background = COR_PERFIL[p.perfil] || '#0072bc';
   $('#uNome').textContent = p.nome;
   $('#uPerfil').textContent = PERFIS[p.perfil] || p.perfil;
-  $('#btnUsers').hidden = !ehAdmin();
-  $('#btnTeams').hidden = !ehAdmin();
+  // Usuários e Lembretes no Teams: só para Administrador. Remove os botões para os outros perfis.
+  for (const id of ['#btnUsers', '#btnTeams']) { const b = $(id); if (!b) continue; if (ehAdmin()) b.hidden = false; else b.remove(); }
   show('raiz');
   iniciarApp();   // app.js
 }
@@ -99,6 +99,7 @@ function entrarNoSistema() {
 // ---------- usuários (só Administrador) ----------
 let secApp = null;   // segunda conexão ao Firebase: cria o usuário sem deslogar o admin
 $('#btnUsers').onclick = () => {
+  if (!ehAdmin()) return;   // só Administrador (o botão nem aparece para os outros)
   const opcoesPerfil = sel => Object.entries(PERFIS).map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${l}</option>`).join('');
   abrirModal(`${cabecalho('users', 'Usuários')}
   <div class="bd">

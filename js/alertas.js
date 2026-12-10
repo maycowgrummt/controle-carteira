@@ -124,6 +124,7 @@ function lerPessoas(txt) {
 }
 
 $('#btnTeams').onclick = async () => {
+  if (!ehAdmin()) return;
   let cfg = { webhook: '', pessoas: [] };
   try { const s = await getDoc(doc(db, 'config', 'alertas')); if (s.exists()) cfg = { ...cfg, ...s.data() }; }
   catch (e) { return toast('Sem acesso à configuração dos alertas: ' + authMsg(e), true); }

@@ -20,8 +20,9 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Lista de usuários: só o Administrador vê. Cada pessoa lê apenas o próprio cadastro (para entrar no sistema).
     match /usuarios/{uid} {
-      allow read: if ativo() || (signedIn() && request.auth.uid == uid);
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       // admin cria qualquer um; ou o primeiríssimo usuário cria a si mesmo como admin (primeiro acesso)
       allow create: if (isAdmin() && perfilValido(request.resource.data.perfil))
         || (signedIn() && request.auth.uid == uid
