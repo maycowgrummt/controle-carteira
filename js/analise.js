@@ -584,7 +584,8 @@ function tabelaAnalise(c) {
     <td class="num">${i.ps ? i.ps.linhas : i.bi.linhas}</td>
     <td class="num">${i.ps ? brl(i.ps.valor) : '<span class="muted">—</span>'}</td>
     <td class="an-obs">${esc(i.motivo)}</td></tr>`).join('');
-  return `<div class="panel" id="anLista"><h2>${icone('list')}Pedidos em análise · ${brData(c.dia)}</h2>
+  return `<div class="panel" id="anLista"><div class="an-lista-cab"><h2>${icone('list')}Pedidos em análise · ${brData(c.dia)}</h2>
+    <button class="btn sm primary" id="btnExportLista" ${lista.length ? '' : 'disabled'} title="Baixa só os pedidos que estão na lista, com os filtros aplicados">${icone('file-down')}Exportar esta lista (${fmt(lista.length)})</button></div>
     ${seletorSPS(c)}
     <div class="an-filtros">${chips}<div class="busca an-busca">${icone('search')}<input id="anBusca" type="search" placeholder="Buscar pedido, cliente, cidade…" value="${esc(ANALISE.busca)}"></div></div>
     <div class="note" style="margin:0 0 8px">${fmt(lista.length)} de ${fmt(c.itens.length)} pedidos${ANALISE.sps.length ? ` · ${esc(nomeFiltroSPS())}` : ''} · ordenados pelo maior atraso</div>
@@ -623,6 +624,7 @@ function renderAnalise() {
 
   $('#fileAnalise') && ($('#fileAnalise').onchange = e => receberArquivos([...e.target.files]).finally(() => e.target.value = ''));
   $('#btnExportAnalise').onclick = exportarAnalise;
+  $('#btnExportLista') && ($('#btnExportLista').onclick = exportarLista);
   el.querySelectorAll('[data-filtro]').forEach(b => b.onclick = () => {
     if (b.dataset.filtro.startsWith('sai-')) return $('#anSairam')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     ANALISE.filtro = b.dataset.filtro; render(true);
@@ -650,6 +652,49 @@ function renderAnalise() {
 }
 
 // ===================== EXPORTAÇÃO =====================
+// Filtros da lista em texto, para o cabeçalho do Excel.
+function textoFiltrosLista() {
+  const f = [];
+  if (ANALISE.filtro !== 'todos') f.push(nomeFiltroLista());
+  if (ANALISE.sps.length) f.push(nomeFiltroSPS());
+  if (ANALISE.busca) f.push(`busca "${ANALISE.busca}"`);
+  return f.length ? f.join(' · ') : 'nenhum (todos os pedidos em análise)';
+}
+
+// Excel resumido: só os pedidos da lista, como estão filtrados na tela, em uma aba.
+function exportarLista() {
+  if (!ANALISE.dias.length) return;
+  const c = calcularAnalise(), lista = itensFiltrados(c);
+  if (!lista.length) return toast('Nenhum pedido na lista para exportar', true);
+  const atraso = i => {
+    const a = i.ps ? i.aPS : i.aBI;
+    return !a ? '' : a.tipo === 'atrasado' ? `${a.dias} ${a.dias === 1 ? 'dia' : 'dias'}` : a.tipo === 'hoje' ? 'vence hoje' : 'no prazo';
+  };
+  const onde = i => i.fonte === 'ambos' ? 'PS × WMS e BI' : i.fonte === 'ps' ? 'Só PS × WMS' : 'Só BI';
+  const cab = ['Pedido', 'Cliente', 'Motivo da análise', 'StatusPS', 'Motivo do atraso', 'Detalhe do atraso', 'Atraso', 'Data-limite',
+    'Em análise desde', 'Em análise em', 'Canal', 'UF', 'Cidade', 'Frete', 'Linhas', 'Valor pendente'];
+  const linhas = lista.map(i => [
+    i.pedido, i.nome, i.mot ? i.mot.nome : '', i.mot ? i.mot.sps : '',
+    i.mat ? i.mat.map(([k]) => MOTIVOS_ATRASO[k]).join(' + ') : '',
+    i.mat ? i.mat.map(([k, , det]) => det).filter(Boolean).join(' · ') : '',
+    atraso(i), brData(i.lim), brData(i.desde), onde(i), i.canal, i.uf, i.cid, i.frete,
+    i.ps ? i.ps.linhas : i.bi.linhas, i.ps ? i.ps.valor : '',
+  ]);
+  const topo = [
+    [`Pedidos em análise · ${brData(c.dia)}`],
+    [`Filtros: ${textoFiltrosLista()}`],
+    [`${fmt(lista.length)} de ${fmt(c.itens.length)} pedidos · atraso pela PS × WMS (pelo BI quando o pedido só está no BI)`],
+    [],
+  ];
+  const ws = XLSX.utils.aoa_to_sheet([...topo, cab, ...linhas]);
+  ws['!cols'] = [12, 34, 16, 9, 30, 50, 11, 12, 15, 15, 14, 5, 18, 7, 7, 14].map(wch => ({ wch }));
+  ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: topo.length, c: 0 }, e: { r: topo.length + linhas.length, c: cab.length - 1 } }) };
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Pedidos');
+  XLSX.writeFile(wb, `pedidos_em_analise_${c.dia}_lista.xlsx`);
+  toast(`Exportados ${fmt(lista.length)} pedidos da lista`);
+}
+
 function exportarAnalise() {
   if (!ANALISE.dias.length) return;
   const c = calcularAnalise();
