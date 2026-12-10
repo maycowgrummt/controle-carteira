@@ -81,7 +81,7 @@
     <table>
       <tr><th>Status</th><th>Quando aparece</th></tr>
       <tr><td><span class="et" style="--c:var(--st-agnp)">Agotado · não aceita parcial</span></td><td>O cliente não aceita entrega parcial e pelo menos um item está sem estoque. O pedido inteiro fica parado.</td></tr>
-      <tr><td><span class="et" style="--c:var(--st-ag)">Agotado</span></td><td>Item sem estoque, mas o cliente aceita parcial: o resto do pedido pode seguir.</td></tr>
+      <tr><td><span class="et" style="--c:var(--st-ag)">Agotado</span></td><td>Item sem estoque, mas o cliente aceita parcial: o resto do pedido pode seguir. Conta como sem estoque quando falta para atender o pedido ou quando o estoque no WMS é de 10 ou menos (margem para erros de inventário).</td></tr>
       <tr><td><span class="et" style="--c:var(--st-pal)">Paletizados</span></td><td>Sonda, Irmãos Boa, Cia Beal, Condor, SDB, Muffato, Angeloni e Koch.</td></tr>
       <tr><td><span class="et" style="--c:var(--st-agend)">Aguardando agendamento</span></td><td>Cliente que exige agendamento (cita) e ainda está sem data.</td></tr>
       <tr><td><span class="et" style="--c:var(--st-agok)">Agendado</span></td><td>Cliente que exige agendamento e já tem data.</td></tr>

@@ -57,7 +57,7 @@ function xlDestaque(col, v) {
     return k ? xlTom(XL_STATUS[k]) : null;
   }
   if (col === 'Outras regras' || col === 'Todas as regras') return { font: xlFonte({ color: { rgb: XL.cinza }, italic: true }) };
-  if (col === 'Agotado' && t === 'AGOTADO') return xlTom('vermelho');
+  if (col === 'Agotado' && t.startsWith('AGOTADO')) return xlTom('vermelho');
   if (col === 'Linhas agotadas' && +v > 0) return xlTom('vermelho');
   if ((col === 'Linhas sem estoque na fila' || col === 'Falta na fila') && +v > 0) return xlTom('ambar');
   if (col === 'Saldo na fila' && +v < 0) return { font: xlFonte({ bold: true, color: { rgb: XL_TOM.ambar[1] } }) };

@@ -68,7 +68,7 @@ function retratoPS() {
       itensAgot: [], itensFila: [], ret: [], obs: [], agend: 0, dreq: 0, pal: 0,
     });
     // dados para o motivo do atraso
-    if (l.agotado) p.itensAgot.push([l.produto, +(-l.saldo).toFixed(2), l.um]);
+    if (l.agotado) p.itensAgot.push([l.produto, +(l.estoqueBaixo ? 0 : -l.saldo).toFixed(2), l.um, l.estoqueBaixo ? +l.dispo.toFixed(2) : null]);
     else if (l.faltaFila > 0) p.itensFila.push([l.produto, +l.faltaFila.toFixed(2), l.um]);
     for (const r of [l.retPed, l.retLin]) if (r && !p.ret.includes(r)) p.ret.push(r);
     if (l.obs && !p.obs.includes(l.obs)) p.obs.push(l.obs);
@@ -136,10 +136,12 @@ const MOTIVOS_ATRASO = {
 function motivosAtraso(p) {
   if (!p || !p.itensAgot) return null;   // retrato antigo, sem esses dados
   const m = [];
-  const itens = p.itensAgot.map(([prod, falta, um]) => `${prod} (faltam ${fmt(falta)}${um ? ' ' + um : ''})`).join(', ');
+  const itens = p.itensAgot.map(([prod, falta, um, baixo]) => baixo != null
+    ? `${prod} (estoque de ${fmt(baixo)}${um ? ' ' + um : ''}, ${ESTOQUE_MINIMO} ou menos)`
+    : `${prod} (faltam ${fmt(falta)}${um ? ' ' + um : ''})`).join(', ');
   const n = p.itensAgot.length;
   if (n && !p.parcial) m.push(['agnp', `Agotado e não aceita parcial: ${n} de ${p.linhas} ${p.linhas === 1 ? 'linha' : 'linhas'} sem estoque, o pedido inteiro fica parado. Faltando: ${itens}.`, `Faltando: ${itens}`]);
-  else if (n) m.push(['ag', `Item agotado: ${n} de ${p.linhas} ${p.linhas === 1 ? 'linha' : 'linhas'} sem estoque. Faltando: ${itens}.`, `Faltando: ${itens}`]);
+  else if (n) m.push(['ag', `Item agotado: ${n} de ${p.linhas} ${p.linhas === 1 ? "linha agotada" : "linhas agotadas"}. Faltando: ${itens}.`, `Faltando: ${itens}`]);
   if (p.itensFila?.length) {
     const f = p.itensFila.map(([prod, falta, um]) => `${prod} (faltam ${fmt(falta)}${um ? ' ' + um : ''})`).join(', ');
     m.push(['fila', `Sem estoque na fila por data de entrega: o estoque existe, mas pedidos com entrega antes já usam tudo. Faltando: ${f}.`, `Fila: ${f}`]);
@@ -461,7 +463,7 @@ function painelMotivos(c) {
     ${(() => { const q = Object.entries(m.porStatus).filter(([n]) => +n >= 40).reduce((t, [, v]) => t + v, 0);
       return `<p class="an-texto" style="margin:10px 0 0"><button class="btn sm" data-sps="ge40">${icone('filter')}StatusPS 40 ou mais: <b>${fmt(q)}</b> ${q === 1 ? 'pedido' : 'pedidos'}</button></p>`; })()}
     ${m.outros ? `<p class="note" style="margin:8px 0 0">${fmt(m.outros)} pedidos com StatusPS entre 21 e 29, fora das duas faixas.</p>` : ''}
-    <p class="an-regra">${icone('info')}Motivo do atraso, pela PS × WMS: agotado (Qtde_Status_DISPO menor que o Backorder), com ou sem parcial (SHIP_PARTIAL_FLAG); sem estoque na fila (o estoque do item é dividido por data de entrega e os pedidos mais antigos já usam tudo); retenção (RetencaoPedido e RetencaoLinha); cliente que exige agenda sem cita; indústria; paletizado; e a anotação manual da planilha (OBS ou Coluna1). Um pedido pode ter mais de um motivo.</p>
+    <p class="an-regra">${icone('info')}Motivo do atraso, pela PS × WMS: agotado (Qtde_Status_DISPO menor que o Backorder, ou estoque no WMS de ${ESTOQUE_MINIMO} ou menos), com ou sem parcial (SHIP_PARTIAL_FLAG); sem estoque na fila (o estoque do item é dividido por data de entrega e os pedidos mais antigos já usam tudo); retenção (RetencaoPedido e RetencaoLinha); cliente que exige agenda sem cita; indústria; paletizado; e a anotação manual da planilha (OBS ou Coluna1). Um pedido pode ter mais de um motivo.</p>
     <p class="an-regra">${icone('info')}Vem da coluna StatusPS da planilha Pedidos Abertos (People). Só a PS × WMS tem essa coluna; para os pedidos que estão só no BI, a lista mostra o StatusPS que o pedido tem na carteira.</p>
   </div>`;
 }

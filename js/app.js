@@ -10,7 +10,7 @@ const STATUS = {
   AGNP:  { nome: 'Agotado · não aceita parcial', cor: 'var(--st-agnp)', icone: 'octagon-x',
            desc: 'Pedido de cliente que NÃO aceita parcial com pelo menos 1 linha agotada. Todas as linhas do pedido ficam travadas.' },
   AG:    { nome: 'Agotado', cor: 'var(--st-ag)', icone: 'package-x',
-           desc: 'Linha sem estoque (Disponível − Backorder < 0). Cliente aceita parcial: as demais linhas podem seguir.' },
+           desc: 'Linha sem estoque (Disponível − Backorder < 0) ou com estoque no WMS de 10 ou menos. Cliente aceita parcial: as demais linhas podem seguir.' },
   PAL:   { nome: 'Paletizados', cor: 'var(--st-pal)', icone: 'layers',
            desc: 'Clientes-chave: Sonda, Irmãos Boa, Cia Beal, Condor, SDB, Muffato, Angeloni, Koch.' },
   AGEND: { nome: 'Aguardando agendamento', cor: 'var(--st-agend)', icone: 'calendar-clock',
@@ -32,6 +32,9 @@ const PALETIZADOS = [
 
 // Menos de 1 kg por m³ não existe na prática: indica volume cadastrado errado no produto.
 const DENSIDADE_MIN = 1;
+// Estoque disponível no WMS (Qtde_Status_DISPO) igual ou abaixo deste valor já conta como agotado.
+// Margem de segurança para erros de inventário do WMS (pedido da gestão).
+const ESTOQUE_MINIMO = 10;
 
 // ===================== ESTADO =====================
 let LINHAS = [];          // linhas já com status e etiquetas
@@ -222,7 +225,8 @@ function processar() {
       diasAtraso: num(r.DiasAtraso_Transit), limite: toDate(r.DataLimite_Transit), liberPed: toDate(r.DataLiberPed),
       produto: r.Produto || '', um: r.UnidadeMedida || '',
       qPed, qEnv: num(r.QuantidadeEnviada), backorder: back, dispo, saldo,
-      agotado: saldo < 0,
+      agotado: back > 0 && (saldo < 0 || dispo <= ESTOQUE_MINIMO),
+      estoqueBaixo: back > 0 && saldo >= 0 && dispo <= ESTOQUE_MINIMO,   // agotado só pela margem de segurança
       valorPend: qPed ? num(r.PrecoTotal) * back / qPed : 0,
       peso, vol,
       volSuspeito: vol > 0.5 && peso / vol < DENSIDADE_MIN,
@@ -542,7 +546,7 @@ function tabelaPedidos(peds, expandirTudo) {
         <th class="num">Disponível</th><th class="num">Saldo</th><th class="num" title="Estoque dividido por data de entrega, do pedido mais antigo para o mais novo">Fila (data de entrega)</th><th>WMS</th><th>PS</th><th>Retenção</th><th class="num">m³</th><th class="num">Valor pend.</th></tr></thead><tbody>
         ${p.linhas.map(l => `<tr class="${l.agotado ? 'agot' : ''}"><td>${l.linha}</td><td>${esc(l.produto)}</td><td>${esc(l.um)}</td>
           <td class="num">${fmt(l.qPed)}</td><td class="num">${fmt(l.qEnv)}</td><td class="num">${fmt(l.backorder)}</td>
-          <td class="num">${fmt(l.dispo)}</td><td class="num ${l.agotado ? 'late' : ''}">${fmt(l.saldo)}${l.agotado ? ' AGOTADO' : ''}</td>
+          <td class="num">${fmt(l.dispo)}</td><td class="num ${l.agotado ? 'late' : ''}">${fmt(l.saldo)}${l.agotado ? ` <span title="${l.estoqueBaixo ? `Estoque no WMS de ${fmt(l.dispo)}: ${ESTOQUE_MINIMO} ou menos já conta como agotado` : 'Estoque menor que o pedido'}">AGOTADO${l.estoqueBaixo ? ' (estoque ≤ ' + ESTOQUE_MINIMO + ')' : ''}</span>` : ''}</td>
           <td class="num ${l.faltaFila ? 'warn' : ''}" title="${l.posFila ? `${l.posFila}º na fila deste produto. Pedidos com entrega antes usam ${fmt(l.consumoAntes)} de ${fmt(l.dispo)} disponíveis.` : 'Sem backorder'}">${l.faltaFila ? `faltam ${fmt(l.faltaFila)}` : l.posFila ? `ok (sobram ${fmt(l.saldoFila)})` : ''}</td>
           <td>${esc(l.wms)}</td><td>${esc(l.statusPS)}</td><td>${esc([l.retPed, l.retLin].filter(Boolean).join(' '))}</td>
           <td class="num">${fmt(l.vol, 3)}${l.volSuspeito ? ' <span class="warn">!</span>' : ''}</td><td class="num">${brl(l.valorPend)}</td></tr>`).join('')}
@@ -633,7 +637,7 @@ async function exportar() {
     'Data pedido': dataXl(l.dataPedido), 'Data entrega': dataXl(l.dataEntrega),
     'Status entrega': l.statusEntrega, 'Dias atraso': l.diasAtraso,
     Produto: l.produto, UM: l.um, 'Qtd pedido': l.qPed, 'Qtd enviada': l.qEnv, Backorder: l.backorder,
-    Disponível: l.dispo, Saldo: l.saldo, Agotado: l.agotado ? 'AGOTADO' : '',
+    Disponível: l.dispo, Saldo: l.saldo, Agotado: l.agotado ? (l.estoqueBaixo ? `AGOTADO (estoque ${ESTOQUE_MINIMO} ou menos)` : 'AGOTADO') : '',
     'Posição na fila': l.posFila || '', 'Usado antes na fila': l.posFila ? l.consumoAntes : '', 'Saldo na fila': l.posFila ? l.saldoFila : '',
     'Falta na fila': l.faltaFila || '', Observação: l.obs,
     'Status WMS': l.wms, 'Status PS': l.statusPS, Cita: l.cita || (l.precisaAgenda ? 'SEM CITA' : ''),
