@@ -10,13 +10,15 @@
  * Cada linha da planilha é um endereço do cliente; aqui viram um cliente com a lista de endereços.
  * Linhas com "Inativo" em qualquer coluna são ignoradas.
  * Cliente cadastrado à mão com o mesmo código de um da planilha aparece no lugar dele.
+ * Edição de um cliente da planilha também fica em clientesManuais/{codigo}, com raw.ajuste = true: guarda só o que o
+ * analista mudou ou acrescentou, e isso vale por cima da planilha. O resto continua vindo das cargas novas.
  * Os blocos só são baixados quando alguém abre a aba.
  */
 "use strict";
 
 const CLI = {
   lista: [], info: null, versao: '', baixando: false, unsub: null,
-  manuais: [], manuaisVersao: 0, unsubManuais: null, _todos: null, _todosChave: '',
+  manuais: [], ajustes: new Map(), manuaisVersao: 0, unsubManuais: null, _todos: null, _todosChave: '',
   busca: '', uf: '', vend: '', so: '', marcas: [], mostrar: 120,
 };
 let CLIENTES_LIDOS = [];   // planilhas de clientes lidas e ainda não salvas
@@ -163,7 +165,9 @@ function ouvirClientes() {
   }, err => { console.error(err); if (tabAtual === 'clientes') toast('Sem acesso ao cadastro de clientes: ' + authMsg(err), true); });
   CLI.unsubManuais?.();
   CLI.unsubManuais = onSnapshot(collection(db, 'clientesManuais'), snap => {
-    CLI.manuais = snap.docs.map(d => clienteManual(d.id, d.data()));
+    const regs = snap.docs.map(d => ({ cod: d.id, ...d.data() }));
+    CLI.manuais = regs.filter(r => !r.raw?.ajuste).map(r => clienteManual(r.cod, r));
+    CLI.ajustes = new Map(regs.filter(r => r.raw?.ajuste).map(r => [r.cod, r]));
     CLI.manuaisVersao++;
     if (tabAtual === 'clientes' && !$('#app').hidden && !CLI.baixando) renderClientes();
   }, err => console.error(err));
@@ -176,7 +180,9 @@ function todosClientes() {
   const daPlanilha = new Set(CLI.lista.map(c => c.c));
   const man = new Map(CLI.manuais.map(c => [c.c, c]));
   for (const c of CLI.manuais) c.naPlanilha = daPlanilha.has(c.c);
-  CLI._todos = CLI.lista.filter(c => !man.has(c.c)).concat(CLI.manuais).sort(ordemCliente);
+  const aj = CLI.ajustes;
+  CLI._todos = CLI.lista.filter(c => !man.has(c.c)).map(c => aj.has(c.c) ? aplicarAjuste(c, aj.get(c.c)) : c)
+    .concat(CLI.manuais).sort(ordemCliente);
   CLI._todosChave = chave;
   return CLI._todos;
 }
@@ -231,7 +237,7 @@ async function guardarCache(x) {
 }
 
 // ---------- tela ----------
-const textoBuscaCliente = c => norm([c.c, c.n, c.d, soDigitos(c.d), c.ie, c.v, ...c.e, ...c.m, ...c.end.flat(), c.f.map(nomeMarca).join(' ')].join(' '));
+const textoBuscaCliente = c => norm([c.c, c.n, c.d, soDigitos(c.d), c.ie, c.v, ...c.e, ...c.m, c.nota || '', ...c.end.flat(), c.f.map(nomeMarca).join(' ')].join(' '));
 function clientesFiltrados() {
   const b = norm(CLI.busca);
   const termos = b ? b.split(/\s+/) : [];
@@ -241,6 +247,7 @@ function clientesFiltrados() {
     (CLI.so !== 'part' || c.m.length || c.f.length) &&
     (CLI.so !== 'prosp' || c.p) &&
     (CLI.so !== 'manual' || c.manual) &&
+    (CLI.so !== 'editado' || c.editado) &&
     CLI.marcas.every(k => c.f.includes(k)) &&
     (!termos.length || (t => termos.every(x => t.includes(x)))(c._t ||= textoBuscaCliente(c))));
 }
@@ -248,17 +255,27 @@ function clientesFiltrados() {
 const telLink = f => f ? `<span class="cli-fone">${icone('phone')}${esc(f)}</span>` : '';
 function cartaoCliente(c) {
   const marcas = c.f.map(k => `<span class="an-mat" style="--c:${TOM_MARCA[MARCAS_CLIENTE[k]?.[1]] || 'var(--st-ok)'}" title="Coluna ${esc(k)} = SIM">${esc(nomeMarca(k))}</span>`).join(' ');
-  const ends = c.end.map(([desc, rua, bairro, cid, uf, cep, fone]) => `<li>${icone('map-pin')}<div>
-      ${desc && c.end.length > 1 ? `<b>${esc(desc)}</b> · ` : ''}${esc([rua, bairro, [cid, uf].filter(Boolean).join('/'), cep && 'CEP ' + cep].filter(Boolean).join(' · '))}
-      ${telLink(fone)}</div></li>`).join('');
-  return `<article class="cli-card ${c.m.length ? 'tem-msg' : ''}">
+  const ends = c.end.map(([desc, rua, bairro, cid, uf, cep, fone]) => {
+    const txt = [rua, bairro, [cid, uf].filter(Boolean).join('/'), cep && 'CEP ' + cep].filter(Boolean).join(' · ');
+    return `<li>${icone(txt ? 'map-pin' : 'phone')}<div>
+      ${desc && c.end.length > 1 ? `<b>${esc(desc)}</b>${txt ? ' · ' : ''}` : ''}${esc(txt)}
+      ${telLink(fone)}</div></li>`;
+  }).join('');
+  const pode = podeAtualizar();
+  const acoes = !pode ? '' : c.manual
+    ? `<button class="btn-ico" data-cli-editar="${esc(c.c)}" title="Editar">${icone('pencil')}</button><button class="btn-ico perigo" data-cli-excluir="${esc(c.c)}" title="Excluir este cadastro manual">${icone('trash-2')}</button>`
+    : `<button class="btn-ico" data-cli-editar="${esc(c.c)}" title="Editar: corrigir ou acrescentar informações que não estão na planilha">${icone('pencil')}</button>`
+      + (c.editado ? `<button class="btn-ico perigo" data-cli-desfazer="${esc(c.c)}" title="Desfazer as edições (volta a valer só a planilha)">${icone('undo-2')}</button>` : '');
+  return `<article class="cli-card ${c.m.length || c.nota ? 'tem-msg' : ''}">
     <div class="cli-topo"><span class="cli-cod">${esc(c.c)}</span><b class="cli-nome">${esc(c.n)}</b>
       ${c.s && norm(c.s) !== 'ATIVO' ? `<span class="an-mat" style="--c:var(--perigo)">${esc(c.s)}</span>` : ''}
       ${c.p ? '<span class="an-mat" style="--c:var(--st-ok)" title="Na coluna MENSAGEM consta PROSPECTO">Prospecto</span>' : ''}
       ${c.manual ? `<span class="an-mat" style="--c:var(--st-pal)" title="${esc(textoManual(c))}">Cadastro manual</span>` : ''}
-      ${c.manual && podeAtualizar() ? `<span class="cli-acoes"><button class="btn-ico" data-cli-editar="${esc(c.c)}" title="Editar">${icone('pencil')}</button><button class="btn-ico perigo" data-cli-excluir="${esc(c.c)}" title="Excluir este cadastro manual">${icone('trash-2')}</button></span>` : ''}</div>
+      ${c.editado ? `<span class="an-mat" style="--c:var(--fonte-bi)" title="${esc(textoEdicao(c))}">Editado</span>` : ''}
+      ${acoes ? `<span class="cli-acoes">${acoes}</span>` : ''}</div>
     <div class="cli-meta">${[c.d && esc(c.d), c.ie && 'IE ' + esc(c.ie), c.v && `<span class="cli-vend" title="Vendedor">${icone('user')}${esc(c.v)}</span>`].filter(Boolean).join('<span class="cli-sep">·</span>')}</div>
-    ${c.m.length ? `<div class="cli-msg">${icone('triangle-alert')}<div><b>Particularidades</b>${c.m.map(m => `<p>${esc(m)}</p>`).join('')}</div></div>` : ''}
+    ${c.m.length || c.nota ? `<div class="cli-msg">${icone('triangle-alert')}<div><b>Particularidades</b>${c.m.map(m => `<p>${esc(m)}</p>`).join('')}${c.nota
+      ? `<p class="cli-nota"><small title="${esc(textoEdicao(c))}">Observação do analista${c.editado?.por ? ' · ' + esc(c.editado.por) : ''}</small>${esc(c.nota)}</p>` : ''}</div></div>` : ''}
     ${marcas ? `<div class="cli-marcas">${marcas}</div>` : ''}
     <ul class="cli-ends">${ends}</ul>
     ${c.e.length ? `<div class="cli-email">${icone('mail')}${c.e.map(esc).join(', ')}</div>` : ''}
@@ -317,12 +334,13 @@ function listaClientes() {
   const n = k => lista.filter(c => c.f.includes(k)).length;
   const todos = todosClientes();
   const marcasUsadas = [...new Set(todos.flatMap(c => c.f))].sort((a, b) => nomeMarca(a).localeCompare(nomeMarca(b), 'pt-BR'));
-  const nPart = todos.filter(c => c.m.length || c.f.length).length, nProsp = todos.filter(c => c.p).length, nMan = todos.filter(c => c.manual).length;
+  const nPart = todos.filter(c => c.m.length || c.f.length).length, nProsp = todos.filter(c => c.p).length, nMan = todos.filter(c => c.manual).length, nEd = todos.filter(c => c.editado).length;
   $('#cliChips').innerHTML =
     `<button class="chip ${!CLI.so ? 'on' : ''}" data-so="">Todos</button>
      <button class="chip ${CLI.so === 'part' ? 'on' : ''}" data-so="part" title="Com mensagem na planilha ou alguma marcação">Com particularidades (${fmt(nPart)})</button>
      <button class="chip ${CLI.so === 'prosp' ? 'on' : ''}" data-so="prosp">Prospecto (${fmt(nProsp)})</button>
      ${nMan ? `<button class="chip ${CLI.so === 'manual' ? 'on' : ''}" data-so="manual">Cadastro manual (${fmt(nMan)})</button>` : ''}
+     ${nEd ? `<button class="chip ${CLI.so === 'editado' ? 'on' : ''}" data-so="editado" title="Clientes da planilha com informações corrigidas ou acrescentadas no sistema">Editados (${fmt(nEd)})</button>` : ''}
      <span class="cli-sep-chips"></span>` +
     marcasUsadas.map(k => `<button class="chip ${CLI.marcas.includes(k) ? 'on' : ''}" data-marca="${esc(k)}" title="Coluna ${esc(k)} = SIM. Dá para marcar mais de uma.">${esc(nomeMarca(k))} <small>${fmt(n(k))}</small></button>`).join('') +
     (CLI.busca || CLI.uf || CLI.vend || CLI.so || CLI.marcas.length ? `<button class="btn sm" id="cliLimpar">${icone('filter-x')}Limpar filtros</button>` : '');
@@ -343,6 +361,7 @@ function listaClientes() {
   $('#cliMais') && ($('#cliMais').onclick = () => { CLI.mostrar += 120; listaClientes(); });
   document.querySelectorAll('#cliResultado [data-cli-editar]').forEach(b => b.onclick = () => abrirFormCliente(b.dataset.cliEditar));
   document.querySelectorAll('#cliResultado [data-cli-excluir]').forEach(b => b.onclick = () => excluirClienteManual(b.dataset.cliExcluir));
+  document.querySelectorAll('#cliResultado [data-cli-desfazer]').forEach(b => b.onclick = () => desfazerEdicao(b.dataset.cliDesfazer));
 }
 
 // ---------- exportação ----------
@@ -354,6 +373,7 @@ function textoFiltrosClientes() {
   if (CLI.so === 'part') f.push('com particularidades');
   if (CLI.so === 'prosp') f.push('prospecto');
   if (CLI.so === 'manual') f.push('cadastro manual');
+  if (CLI.so === 'editado') f.push('editados');
   if (CLI.marcas.length) f.push(CLI.marcas.map(nomeMarca).join(' + '));
   return f.join(' · ') || 'nenhum';
 }
@@ -364,11 +384,13 @@ async function exportarClientes() {
   const cab = ['Cliente', 'Nome', 'Particularidades', 'Marcações', 'Prospecto', 'Status', 'Vendedor', 'Documento', 'IE',
     'Endereço', 'Cidade', 'UF', 'CEP', 'Telefone', 'Outros endereços', 'E-mail', 'Origem'];
   const linhas = lista.map(c => {
-    const [desc, rua, bairro, cid, uf, cep, fone] = c.end[0] || [];
-    const outros = c.end.slice(1).map(e => [e[0], e[1], e[2], [e[3], e[4]].filter(Boolean).join('/'), e[5], e[6]].filter(Boolean).join(' · ')).join(' | ');
-    return [c.c, c.n, c.m.join(' / '), c.f.map(nomeMarca).join(', '), c.p ? 'Sim' : '', c.s, c.v, c.d, c.ie,
+    // endereço principal: o primeiro com rua ou cidade (o telefone acrescentado pelo analista vai para "Outros")
+    const iPri = Math.max(0, c.end.findIndex(e => e[1] || e[3]));
+    const [desc, rua, bairro, cid, uf, cep, fone] = c.end[iPri] || [];
+    const outros = c.end.filter((_, i) => i !== iPri).map(e => [e[0], e[1], e[2], [e[3], e[4]].filter(Boolean).join('/'), e[5], e[6]].filter(Boolean).join(' · ')).join(' | ');
+    return [c.c, c.n, [...c.m, c.nota && 'Analista: ' + c.nota].filter(Boolean).join(' / '), c.f.map(nomeMarca).join(', '), c.p ? 'Sim' : '', c.s, c.v, c.d, c.ie,
       [desc && c.end.length > 1 ? desc : '', rua, bairro].filter(Boolean).join(' · '), cid || '', uf || '', cep || '', fone || '', outros, c.e.join(', '),
-      c.manual ? 'Cadastro manual' : 'Planilha'];
+      c.manual ? 'Cadastro manual' : c.editado ? 'Planilha + edição' : 'Planilha'];
   });
   const topo = [['Cadastro de clientes'], [`Filtros: ${textoFiltrosClientes()}`], [`${fmt(lista.length)} de ${fmt(todosClientes().length)} clientes`], []];
   const ws = XLSX.utils.aoa_to_sheet([...topo, cab, ...linhas]);
@@ -408,6 +430,7 @@ function clienteManual(cod, x) {
 function abrirFormCliente(cod) {
   if (!podeAtualizar()) return;
   const atual = cod ? CLI.manuais.find(c => c.c === cod) : null;
+  if (cod && !atual) { const p = CLI.lista.find(c => c.c === cod); if (p) return abrirFormEdicao(p); }
   const r = atual?.raw || { status: 'Ativo', docTipo: 'CNJ', marcas: [] };
   const v = k => esc(r[k] ?? '');
   const campo = (rotulo, nome, extra = '', cls = '') => `<div class="${cls}"><label for="cf_${nome}">${rotulo}</label><input id="cf_${nome}" name="${nome}" value="${v(nome)}" ${extra}></div>`;
@@ -469,4 +492,113 @@ async function excluirClienteManual(cod) {
   if (!c || !confirm(`Excluir o cadastro manual de ${cod} (${c.n})?${c.naPlanilha ? '\n\nO cliente continua aparecendo com os dados da planilha.' : ''}`)) return;
   try { await deleteDoc(doc(db, 'clientesManuais', cod)); toast(`Cadastro manual de ${cod} excluído`); }
   catch (e) { toast('Não foi possível excluir: ' + authMsg(e), true); }
+}
+
+// ---------- edição de cliente da planilha ----------
+const textoMsg = t => String(t || '').replace(/\r/g, '').split('\n').map(limpo).filter(Boolean).join('\n');
+const emailsDe = t => String(t || '').split(/[;,\s]+/).filter(e => e.includes('@'));
+function textoEdicao(c) {
+  const em = c.editado?.em?.toDate ? c.editado.em.toDate() : null;
+  return `Editado no sistema${c.editado?.por ? ' por ' + c.editado.por : ''}${em ? ' em ' + em.toLocaleDateString('pt-BR') : ''}. O resto vem da planilha.`;
+}
+// "CNPJ 12.345.678/0001-95" -> ['CNJ', '12345678000195']
+function separarDoc(d) {
+  const t = norm(d);
+  return [t.startsWith('CPF') ? 'CPF' : 'CNJ', soDigitos(d)];
+}
+const docFormatado = (tipo, num) => soDigitos(num) ? formatarDoc(tipo, num) : '';
+
+// Cliente da planilha + o que o analista mudou ou acrescentou.
+function aplicarAjuste(p, rec) {
+  const r = rec.raw || {};
+  const c = { ...p, e: [...p.e], m: [...p.m], f: [...p.f], end: p.end.map(x => [...x]), _t: undefined, editado: { por: rec.por || '', em: rec.em || null } };
+  if ('nome' in r) c.n = limpo(r.nome);
+  if ('status' in r) c.s = limpo(r.status);
+  if ('vendedor' in r) c.v = limpo(r.vendedor);
+  if ('doc' in r) c.d = docFormatado(r.docTipo || 'CNJ', r.doc);
+  if ('ie' in r) c.ie = limpo(r.ie);
+  if (Array.isArray(r.marcas)) c.f = r.marcas;
+  if ('prospecto' in r) c.p = !!r.prospecto;
+  for (const e of emailsDe(r.email)) if (!c.e.includes(e)) c.e.push(e);
+  if (textoMsg(r.msg)) c.nota = textoMsg(r.msg);
+  const temEnd = ['rua', 'num', 'bairro', 'cidade', 'uf', 'cep'].some(k => limpo(r[k]));
+  const fone = formatarFone(r.ddd, r.tel);
+  if (temEnd || fone) {
+    const rua = [limpo(r.rua), limpo(r.num)].filter(Boolean).join(', ');
+    c.end.unshift([temEnd ? 'Informado pelo analista' : 'Telefone informado pelo analista', rua, limpo(r.bairro), limpo(r.cidade), limpo(r.uf).toUpperCase(), formatarCep(r.cep), fone]);
+  }
+  return c;
+}
+
+function abrirFormEdicao(p) {
+  const rec = CLI.ajustes.get(p.c), r = rec?.raw || {};
+  const m = rec ? aplicarAjuste(p, rec) : p;          // como está hoje na tela
+  const [docTipo, docNum] = separarDoc(m.d);
+  const val = { nome: m.n, status: m.s || 'Ativo', vendedor: m.v, doc: docNum, ie: m.ie };
+  const extra = k => esc(r[k] ?? '');
+  const campo = (rotulo, nome, valor, attrs = '', cls = '') => `<div class="${cls}"><label for="cf_${nome}">${rotulo}</label><input id="cf_${nome}" name="${nome}" value="${esc(valor ?? '')}" ${attrs}></div>`;
+  const marcas = Object.keys(MARCAS_CLIENTE).map(k => `<label class="cli-chk"><input type="checkbox" name="marca" value="${k}" ${m.f.includes(k) ? 'checked' : ''}> ${esc(nomeMarca(k))}</label>`).join('');
+  abrirModal(`${cabecalho('pencil', `Editar cliente ${esc(p.c)}`)}
+  <form class="bd cli-form" id="cliForm" autocomplete="off">
+    <p class="note" style="margin:0 0 12px">Os dados vêm da planilha. O que você mudar ou acrescentar aqui fica salvo por cima dela e continua valendo quando carregarem uma planilha nova.</p>
+    <div class="cli-form-grade">
+      ${campo('Nome / razão social', 'nome', val.nome, 'required maxlength="150"', 'c4')}
+      <div class="c2"><label for="cf_status">Status</label><select id="cf_status" name="status">${['Ativo', 'Inativo'].map(x => `<option ${val.status === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <div class="c2"><label for="cf_docTipo">Documento</label><select id="cf_docTipo" name="docTipo"><option value="CNJ" ${docTipo !== 'CPF' ? 'selected' : ''}>CNPJ</option><option value="CPF" ${docTipo === 'CPF' ? 'selected' : ''}>CPF</option></select></div>
+      ${campo('Número', 'doc', val.doc, 'maxlength="20" inputmode="numeric"', 'c2')}
+      ${campo('Inscrição estadual', 'ie', val.ie, 'maxlength="20"', 'c2')}
+      ${campo('Vendedor', 'vendedor', val.vendedor, 'maxlength="80" list="cf_vends"', 'c6')}
+      <div class="c6"><label>Particularidades</label>
+        ${p.m.length ? `<div class="cli-msg cli-msg-ro">${icone('file-spreadsheet')}<div><b>Da planilha</b>${p.m.map(x => `<p>${esc(x)}</p>`).join('')}</div></div>` : '<p class="note" style="margin:0 0 6px">A planilha não traz particularidade para este cliente.</p>'}
+        <textarea id="cf_msg" name="msg" rows="3" maxlength="2000" placeholder="Observação do analista: o que não está na planilha (horário, agendamento, contato, restrições…)">${extra('msg')}</textarea></div>
+      <div class="c6"><label>Etiquetas</label><div class="cli-chks">${marcas}<label class="cli-chk"><input type="checkbox" name="prospecto" ${m.p ? 'checked' : ''}> Prospecto</label></div></div>
+      <div class="c6 cli-form-sec">Acrescentar endereço, telefone ou e-mail <small>(aparece junto dos que vêm da planilha)</small></div>
+      ${campo('Endereço (rua)', 'rua', r.rua, 'maxlength="120"', 'c4')}
+      ${campo('Número', 'num', r.num, 'maxlength="20"', 'c1')}
+      ${campo('Bairro', 'bairro', r.bairro, 'maxlength="80"', 'c1')}
+      ${campo('Cidade', 'cidade', r.cidade, 'maxlength="80"', 'c3')}
+      <div class="c1"><label for="cf_uf">UF</label><select id="cf_uf" name="uf"><option value=""></option>${UFS_BR.map(u => `<option ${r.uf === u ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+      ${campo('CEP', 'cep', r.cep, 'maxlength="9" inputmode="numeric"', 'c2')}
+      ${campo('DDD', 'ddd', r.ddd, 'maxlength="3" inputmode="numeric"', 'c1')}
+      ${campo('Telefone', 'tel', r.tel, 'maxlength="20" inputmode="tel"', 'c2')}
+      ${campo('E-mail', 'email', r.email, 'maxlength="200" placeholder="separe vários com vírgula"', 'c3')}
+    </div>
+    <datalist id="cf_vends">${vendedoresClientes().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <div class="alertas-acoes"><button type="button" class="btn" data-close>Cancelar</button><button class="btn primary">${icone('save')}Salvar</button></div>
+  </form>`);
+  $('#cf_msg').focus();
+  $('#cliForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target.elements, t = k => String(f[k].value).trim();
+    if (!t('nome')) return toast('Preencha o nome do cliente.', true);
+    const d = soDigitos(t('doc'));
+    if (d && !((f.docTipo.value === 'CPF' && d.length === 11) || (f.docTipo.value === 'CNJ' && d.length === 14)))
+      return toast(f.docTipo.value === 'CPF' ? 'CPF precisa ter 11 números.' : 'CNPJ precisa ter 14 números.', true);
+    // guarda só o que difere da planilha
+    const raw = { ajuste: true };
+    if (t('nome') !== p.n) raw.nome = t('nome');
+    if (t('status') !== (p.s || 'Ativo')) raw.status = t('status');
+    if (t('vendedor') !== p.v) raw.vendedor = t('vendedor');
+    if (docFormatado(f.docTipo.value, d) !== p.d) { raw.docTipo = f.docTipo.value; raw.doc = d; }
+    if (t('ie') !== p.ie) raw.ie = t('ie');
+    const marcasSel = [...e.target.querySelectorAll('input[name=marca]:checked')].map(x => x.value);
+    if ([...marcasSel].sort().join() !== [...p.f].sort().join()) raw.marcas = marcasSel;
+    if (f.prospecto.checked !== !!p.p) raw.prospecto = f.prospecto.checked;
+    for (const k of ['rua', 'num', 'bairro', 'cidade', 'uf', 'cep', 'ddd', 'tel', 'email', 'msg']) if (t(k)) raw[k] = t(k);
+    try {
+      if (Object.keys(raw).length === 1) {
+        if (!rec) return toast('Nada foi alterado.', true);
+        await deleteDoc(doc(db, 'clientesManuais', p.c));   // tudo voltou a ser igual à planilha
+      } else await setDoc(doc(db, 'clientesManuais', p.c), { raw, por: SESSAO.perfil.nome, porUid: SESSAO.perfil.uid, em: serverTimestamp() });
+      fecharModal();
+      toast(`Cliente ${p.c} atualizado para todos os usuários`);
+    } catch (err) { toast('Não foi possível salvar: ' + authMsg(err), true); }
+  });
+}
+
+async function desfazerEdicao(cod) {
+  if (!podeAtualizar() || !CLI.ajustes.has(cod)) return;
+  if (!confirm(`Desfazer as edições do cliente ${cod}?\n\nVolta a valer só o que vem da planilha (a observação e os dados acrescentados serão apagados).`)) return;
+  try { await deleteDoc(doc(db, 'clientesManuais', cod)); toast(`Edições de ${cod} desfeitas`); }
+  catch (e) { toast('Não foi possível desfazer: ' + authMsg(e), true); }
 }

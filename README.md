@@ -47,6 +47,7 @@ A coluna MENSAGEM vira o quadro de particularidades ("PROSPECTO" vira etiqueta) 
 Fica em `clientes/atual` e `clientesCargas/{versao}/blocos/{i}`, compactado em gzip (~47 mil clientes: ~4 MB em 6 blocos). Cada navegador guarda uma cópia no IndexedDB e só baixa de novo quando muda a versão. Se a consulta vier cortada ("Conj Result Consulta muito grande"),
 dá para carregar vários arquivos de uma vez e o sistema junta.
 Clientes cadastrados à mão (botão Novo cliente) ficam em `clientesManuais/{codigo}`, não somem com uma carga nova e valem no lugar do mesmo código da planilha.
+Edições de clientes da planilha (lápis no cartão) ficam no mesmo lugar com `raw.ajuste = true` e guardam só o que mudou ou foi acrescentado; valem por cima da planilha e sobrevivem às cargas novas.
 
 ## Lembretes no Teams
 

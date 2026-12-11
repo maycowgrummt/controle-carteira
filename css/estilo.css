@@ -505,3 +505,9 @@ table.users .avatar{margin-right:8px;width:26px;height:26px;font-size:10px;box-s
 .modal .cli-chk{display:inline-flex;align-items:center;gap:6px;font-weight:500;font-size:13px;color:var(--texto);margin:0;cursor:pointer}
 @media (max-width:700px){.cli-form-grade{grid-template-columns:repeat(2,1fr)}.cli-form-grade>div{grid-column:span 2!important}}
 .cli-form input[type=checkbox]{width:16px;flex:none}
+.cli-nota small{display:block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--fonte-bi);margin-bottom:1px}
+.cli-msg p.cli-nota{border-top:1px dashed color-mix(in srgb,var(--st-agend) 35%,transparent);padding-top:6px;margin-top:6px}
+.cli-msg b+p.cli-nota{border-top:0;padding-top:0;margin-top:0}
+.cli-msg-ro{margin-bottom:6px}
+.cli-form-sec{font-weight:800;font-size:13px;color:var(--texto);border-top:1px solid var(--borda);padding-top:12px;margin-top:2px}
+.cli-form-sec small{font-weight:500;color:var(--texto-3)}
