@@ -83,6 +83,7 @@ function xlDestaque(col, v) {
   if (col === 'Particularidades') return xlTom('ambar', false);
   if (col === 'Marcações') return xlTom('azul', false);
   if (col === 'Prospecto' && t === 'Sim') return xlTom('cinza', false);
+  if (col === 'Origem' && t === 'Cadastro manual') return xlTom('roxo', false);
   return null;
 }
 

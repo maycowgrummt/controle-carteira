@@ -489,3 +489,19 @@ table.users .avatar{margin-right:8px;width:26px;height:26px;font-size:10px;box-s
 .cli-mais{display:flex;justify-content:center;margin-top:14px}
 @media (max-width:560px){.cli-grade{grid-template-columns:1fr}}
 .cli-vend{white-space:nowrap}
+.cli-acoes{margin-left:auto;display:inline-flex;gap:4px}
+.btn-ico{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;border:1px solid var(--borda);background:transparent;color:var(--texto-2);cursor:pointer}
+.btn-ico:hover{border-color:var(--marca);color:var(--marca)}
+.btn-ico.perigo:hover{border-color:var(--perigo);color:var(--perigo)}
+.btn-ico .lucide{width:15px;height:15px}
+.cli-form-grade{display:grid;grid-template-columns:repeat(6,1fr);gap:12px 12px}
+.cli-form-grade>div{min-width:0}
+.cli-form-grade .c1{grid-column:span 1}.cli-form-grade .c2{grid-column:span 2}.cli-form-grade .c3{grid-column:span 3}
+.cli-form-grade .c4{grid-column:span 4}.cli-form-grade .c6{grid-column:span 6}
+.cli-form input,.cli-form select{width:100%}
+.cli-form textarea{width:100%;font:13px/1.45 inherit;font-family:inherit;padding:8px 10px;color:var(--texto);background:var(--superficie);border:1px solid var(--borda);border-radius:10px;resize:vertical}
+.cli-form textarea:focus{outline:none;border-color:var(--marca);box-shadow:0 0 0 3px color-mix(in srgb,var(--marca) 22%,transparent)}
+.cli-chks{display:flex;flex-wrap:wrap;gap:6px 16px}
+.modal .cli-chk{display:inline-flex;align-items:center;gap:6px;font-weight:500;font-size:13px;color:var(--texto);margin:0;cursor:pointer}
+@media (max-width:700px){.cli-form-grade{grid-template-columns:repeat(2,1fr)}.cli-form-grade>div{grid-column:span 2!important}}
+.cli-form input[type=checkbox]{width:16px;flex:none}

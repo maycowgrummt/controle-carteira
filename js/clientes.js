@@ -3,13 +3,17 @@
  * clientes/atual                      quem carregou, quando, arquivos e qual versão vale
  * clientesCargas/{versao}/blocos/{i}  clientes em JSON, já agrupados e com os campos juntados
  *
+ * clientesManuais/{codigo}           clientes cadastrados à mão no sistema (não somem quando carregam outra planilha)
+ *
  * Cada linha da planilha é um endereço do cliente; aqui viram um cliente com a lista de endereços.
+ * Cliente cadastrado à mão com o mesmo código de um da planilha aparece no lugar dele.
  * Os blocos só são baixados quando alguém abre a aba.
  */
 "use strict";
 
 const CLI = {
   lista: [], info: null, versao: '', baixando: false, unsub: null,
+  manuais: [], manuaisVersao: 0, unsubManuais: null, _todos: null, _todosChave: '',
   busca: '', uf: '', vend: '', so: '', marcas: [], mostrar: 120,
 };
 let CLIENTES_LIDOS = [];   // planilhas de clientes lidas e ainda não salvas
@@ -101,6 +105,10 @@ function lerClientes(wb) {
   return { clientes: [...mapa.values()], linhas, cortado };
 }
 
+// Ordem alfabética sem o CNPJ/CPF que alguns nomes trazem na frente (ex.: "11.838.830 ZULEICA…")
+const chaveNome = n => String(n || '').replace(/^[\d.\-/\s]+/, '');
+const ordemCliente = (a, b) => chaveNome(a.n).localeCompare(chaveNome(b.n), 'pt-BR');
+
 // Junta as planilhas lidas (cliente repetido em dois arquivos fica com os dados somados).
 function juntarClientes(lidos) {
   const mapa = new Map();
@@ -111,9 +119,7 @@ function juntarClientes(lidos) {
     for (const e of c.end) if (!a.end.some(x => x.join('|') === e.join('|'))) a.end.push(e);
     a.p ||= c.p;
   }
-  // ordem alfabética sem o CNPJ/CPF que alguns nomes trazem na frente (ex.: "11.838.830 ZULEICA…")
-  const chave = n => n.replace(/^[\d.\-/\s]+/, '');
-  return [...mapa.values()].sort((a, b) => chave(a.n).localeCompare(chave(b.n), 'pt-BR'));
+  return [...mapa.values()].sort(ordemCliente);
 }
 
 // ---------- nuvem ----------
@@ -152,6 +158,24 @@ function ouvirClientes() {
     if (!CLI.info) { CLI.lista = []; CLI.versao = ''; }
     if (tabAtual === 'clientes' && !$('#app').hidden) baixarClientes();
   }, err => { console.error(err); if (tabAtual === 'clientes') toast('Sem acesso ao cadastro de clientes: ' + authMsg(err), true); });
+  CLI.unsubManuais?.();
+  CLI.unsubManuais = onSnapshot(collection(db, 'clientesManuais'), snap => {
+    CLI.manuais = snap.docs.map(d => clienteManual(d.id, d.data()));
+    CLI.manuaisVersao++;
+    if (tabAtual === 'clientes' && !$('#app').hidden && !CLI.baixando) renderClientes();
+  }, err => console.error(err));
+}
+
+// Todos os clientes da tela: os da planilha mais os cadastrados à mão (o manual vale no lugar do da planilha).
+function todosClientes() {
+  const chave = `${CLI.versao}|${CLI.lista.length}|${CLI.manuaisVersao}`;
+  if (CLI._todos && CLI._todosChave === chave) return CLI._todos;
+  const daPlanilha = new Set(CLI.lista.map(c => c.c));
+  const man = new Map(CLI.manuais.map(c => [c.c, c]));
+  for (const c of CLI.manuais) c.naPlanilha = daPlanilha.has(c.c);
+  CLI._todos = CLI.lista.filter(c => !man.has(c.c)).concat(CLI.manuais).sort(ordemCliente);
+  CLI._todosChave = chave;
+  return CLI._todos;
 }
 
 // Baixa os blocos da versão atual (só quando a aba é aberta).
@@ -175,11 +199,12 @@ const textoBuscaCliente = c => norm([c.c, c.n, c.d, soDigitos(c.d), c.ie, c.v, .
 function clientesFiltrados() {
   const b = norm(CLI.busca);
   const termos = b ? b.split(/\s+/) : [];
-  return CLI.lista.filter(c =>
+  return todosClientes().filter(c =>
     (!CLI.uf || c.end.some(e => e[4] === CLI.uf)) &&
     (!CLI.vend || c.v === CLI.vend) &&
     (CLI.so !== 'part' || c.m.length || c.f.length) &&
     (CLI.so !== 'prosp' || c.p) &&
+    (CLI.so !== 'manual' || c.manual) &&
     CLI.marcas.every(k => c.f.includes(k)) &&
     (!termos.length || (t => termos.every(x => t.includes(x)))(c._t ||= textoBuscaCliente(c))));
 }
@@ -193,7 +218,9 @@ function cartaoCliente(c) {
   return `<article class="cli-card ${c.m.length ? 'tem-msg' : ''}">
     <div class="cli-topo"><span class="cli-cod">${esc(c.c)}</span><b class="cli-nome">${esc(c.n)}</b>
       ${c.s && norm(c.s) !== 'ATIVO' ? `<span class="an-mat" style="--c:var(--perigo)">${esc(c.s)}</span>` : ''}
-      ${c.p ? '<span class="an-mat" style="--c:var(--st-ok)" title="Na coluna MENSAGEM consta PROSPECTO">Prospecto</span>' : ''}</div>
+      ${c.p ? '<span class="an-mat" style="--c:var(--st-ok)" title="Na coluna MENSAGEM consta PROSPECTO">Prospecto</span>' : ''}
+      ${c.manual ? `<span class="an-mat" style="--c:var(--st-pal)" title="${esc(textoManual(c))}">Cadastro manual</span>` : ''}
+      ${c.manual && podeAtualizar() ? `<span class="cli-acoes"><button class="btn-ico" data-cli-editar="${esc(c.c)}" title="Editar">${icone('pencil')}</button><button class="btn-ico perigo" data-cli-excluir="${esc(c.c)}" title="Excluir este cadastro manual">${icone('trash-2')}</button></span>` : ''}</div>
     <div class="cli-meta">${[c.d && esc(c.d), c.ie && 'IE ' + esc(c.ie), c.v && `<span class="cli-vend" title="Vendedor">${icone('user')}${esc(c.v)}</span>`].filter(Boolean).join('<span class="cli-sep">·</span>')}</div>
     ${c.m.length ? `<div class="cli-msg">${icone('triangle-alert')}<div><b>Particularidades</b>${c.m.map(m => `<p>${esc(m)}</p>`).join('')}</div></div>` : ''}
     ${marcas ? `<div class="cli-marcas">${marcas}</div>` : ''}
@@ -210,16 +237,19 @@ function renderClientes() {
   const em = i?.em?.toDate ? i.em.toDate() : null;
   const sub = !i ? 'Nenhum cadastro carregado ainda.'
     : `${fmt(i.total)} clientes · carregado em <b>${em ? em.toLocaleDateString('pt-BR') + ' ' + em.toTimeString().slice(0, 5) : '…'}</b> por ${esc(i.por)}${i.arquivos?.length ? ` · ${esc(i.arquivos.join(', '))}` : ''}`;
-  const pronto = i && CLI.versao === i.versao;
+  const pronto = !i || CLI.versao === i.versao;
+  const todos = pronto ? todosClientes() : [];
+  const nMan = CLI.manuais.length;
+  const novo = pode ? `<button class="btn sm" id="btnNovoCliente" title="Cadastrar um cliente à mão">${icone('user-plus')}Novo cliente</button>` : '';
   el.innerHTML = `<div class="an-cab">
-      <div><h2>${icone('contact')}Cadastro de clientes</h2><p class="note">${sub}</p></div>
-      <div class="an-acoes">${carregar}<button class="btn sm primary" id="btnExportClientes" ${pronto && CLI.lista.length ? '' : 'disabled'}>${icone('file-down')}Exportar Excel</button></div>
+      <div><h2>${icone('contact')}Cadastro de clientes</h2><p class="note">${sub}${nMan ? ` · ${fmt(nMan)} ${nMan === 1 ? 'cadastrado' : 'cadastrados'} à mão` : ''}</p></div>
+      <div class="an-acoes">${novo}${carregar}<button class="btn sm primary" id="btnExportClientes" ${todos.length ? '' : 'disabled'}>${icone('file-down')}Exportar Excel</button></div>
     </div>
     ${i?.cortado ? `<div class="cli-aviso">${icone('triangle-alert')}<div><b>A planilha veio cortada pelo PeopleSoft</b> ("consulta muito grande"): faltam clientes.
       Exporte a consulta em partes, por exemplo por estado, e carregue os arquivos juntos (selecione todos de uma vez).</div></div>` : ''}
-    ${!i ? `<div class="panel"><p class="an-texto">${pode ? 'Clique em <b>Carregar planilha</b> e escolha a planilha de cadastro de clientes do PeopleSoft (Enderecos e Notas Cli.).'
+    ${!pronto ? `<div class="panel"><p class="an-texto">${CLI.baixando ? 'Baixando o cadastro de clientes…' : 'Carregando…'}</p></div>`
+    : !todos.length ? `<div class="panel"><p class="an-texto">${pode ? 'Clique em <b>Carregar planilha</b> e escolha a planilha de cadastro de clientes do PeopleSoft (Enderecos e Notas Cli.), ou em <b>Novo cliente</b> para cadastrar à mão.'
       : 'Assim que o setor de Carteira carregar o cadastro de clientes, ele aparece aqui.'}</p></div>`
-    : !pronto ? `<div class="panel"><p class="an-texto">${CLI.baixando ? 'Baixando o cadastro de clientes…' : 'Carregando…'}</p></div>`
     : `<div class="panel cli-painel">
         <div class="an-filtros">
           <div class="busca an-busca cli-busca">${icone('search')}<input id="cliBusca" type="search" placeholder="Buscar código, nome, CNPJ, cidade, vendedor, particularidade…" value="${esc(CLI.busca)}"></div>
@@ -231,9 +261,10 @@ function renderClientes() {
 
   $('#fileClientes') && ($('#fileClientes').onchange = e => receberArquivos([...e.target.files]).finally(() => e.target.value = ''));
   $('#btnExportClientes').onclick = exportarClientes;
-  if (!pronto) return;
-  const ufs = [...new Set(CLI.lista.flatMap(c => c.end.map(e => e[4])).filter(Boolean))].sort();
-  const vends = [...new Set(CLI.lista.map(c => c.v).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  $('#btnNovoCliente') && ($('#btnNovoCliente').onclick = () => abrirFormCliente());
+  if (!pronto || !todos.length) return;
+  const ufs = [...new Set(todos.flatMap(c => c.end.map(e => e[4])).filter(Boolean))].sort();
+  const vends = vendedoresClientes();
   $('#cliUf').innerHTML = '<option value="">Estado: todos</option>' + ufs.map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
   $('#cliVend').innerHTML = '<option value="">Vendedor: todos</option>' + vends.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
   $('#cliUf').value = ufs.includes(CLI.uf) ? CLI.uf : (CLI.uf = '');
@@ -248,17 +279,19 @@ function renderClientes() {
 function listaClientes() {
   const lista = clientesFiltrados();
   const n = k => lista.filter(c => c.f.includes(k)).length;
-  const marcasUsadas = [...new Set(CLI.lista.flatMap(c => c.f))].sort((a, b) => nomeMarca(a).localeCompare(nomeMarca(b), 'pt-BR'));
-  const nPart = CLI.lista.filter(c => c.m.length || c.f.length).length, nProsp = CLI.lista.filter(c => c.p).length;
+  const todos = todosClientes();
+  const marcasUsadas = [...new Set(todos.flatMap(c => c.f))].sort((a, b) => nomeMarca(a).localeCompare(nomeMarca(b), 'pt-BR'));
+  const nPart = todos.filter(c => c.m.length || c.f.length).length, nProsp = todos.filter(c => c.p).length, nMan = todos.filter(c => c.manual).length;
   $('#cliChips').innerHTML =
     `<button class="chip ${!CLI.so ? 'on' : ''}" data-so="">Todos</button>
      <button class="chip ${CLI.so === 'part' ? 'on' : ''}" data-so="part" title="Com mensagem na planilha ou alguma marcação">Com particularidades (${fmt(nPart)})</button>
      <button class="chip ${CLI.so === 'prosp' ? 'on' : ''}" data-so="prosp">Prospecto (${fmt(nProsp)})</button>
+     ${nMan ? `<button class="chip ${CLI.so === 'manual' ? 'on' : ''}" data-so="manual">Cadastro manual (${fmt(nMan)})</button>` : ''}
      <span class="cli-sep-chips"></span>` +
     marcasUsadas.map(k => `<button class="chip ${CLI.marcas.includes(k) ? 'on' : ''}" data-marca="${esc(k)}" title="Coluna ${esc(k)} = SIM. Dá para marcar mais de uma.">${esc(nomeMarca(k))} <small>${fmt(n(k))}</small></button>`).join('') +
     (CLI.busca || CLI.uf || CLI.vend || CLI.so || CLI.marcas.length ? `<button class="btn sm" id="cliLimpar">${icone('filter-x')}Limpar filtros</button>` : '');
   const vis = lista.slice(0, CLI.mostrar);
-  $('#cliResultado').innerHTML = `<div class="note" style="margin:0 0 10px">${fmt(lista.length)} de ${fmt(CLI.lista.length)} clientes${lista.length > vis.length ? ` · mostrando ${fmt(vis.length)}` : ''}</div>
+  $('#cliResultado').innerHTML = `<div class="note" style="margin:0 0 10px">${fmt(lista.length)} de ${fmt(todos.length)} clientes${lista.length > vis.length ? ` · mostrando ${fmt(vis.length)}` : ''}</div>
     ${lista.length ? `<div class="cli-grade">${vis.map(cartaoCliente).join('')}</div>` : '<p class="an-texto">Nenhum cliente com esses filtros.</p>'}
     ${lista.length > vis.length ? `<div class="cli-mais"><button class="btn" id="cliMais">Mostrar mais ${fmt(Math.min(120, lista.length - vis.length))}</button></div>` : ''}`;
   document.querySelectorAll('#cliChips [data-so]').forEach(b => b.onclick = () => { CLI.so = b.dataset.so; CLI.mostrar = 120; listaClientes(); });
@@ -272,6 +305,8 @@ function listaClientes() {
     $('#cliBusca').value = ''; $('#cliUf').value = ''; $('#cliVend').value = ''; listaClientes();
   });
   $('#cliMais') && ($('#cliMais').onclick = () => { CLI.mostrar += 120; listaClientes(); });
+  document.querySelectorAll('#cliResultado [data-cli-editar]').forEach(b => b.onclick = () => abrirFormCliente(b.dataset.cliEditar));
+  document.querySelectorAll('#cliResultado [data-cli-excluir]').forEach(b => b.onclick = () => excluirClienteManual(b.dataset.cliExcluir));
 }
 
 // ---------- exportação ----------
@@ -282,28 +317,120 @@ function textoFiltrosClientes() {
   if (CLI.vend) f.push(`vendedor ${CLI.vend}`);
   if (CLI.so === 'part') f.push('com particularidades');
   if (CLI.so === 'prosp') f.push('prospecto');
+  if (CLI.so === 'manual') f.push('cadastro manual');
   if (CLI.marcas.length) f.push(CLI.marcas.map(nomeMarca).join(' + '));
   return f.join(' · ') || 'nenhum';
 }
 async function exportarClientes() {
-  if (!CLI.lista.length) return toast('Nenhum cadastro de clientes carregado', true);
+  if (!todosClientes().length) return toast('Nenhum cliente cadastrado', true);
   const lista = clientesFiltrados();
   if (!lista.length) return toast('Nenhum cliente com os filtros atuais', true);
   const cab = ['Cliente', 'Nome', 'Particularidades', 'Marcações', 'Prospecto', 'Status', 'Vendedor', 'Documento', 'IE',
-    'Endereço', 'Cidade', 'UF', 'CEP', 'Telefone', 'Outros endereços', 'E-mail'];
+    'Endereço', 'Cidade', 'UF', 'CEP', 'Telefone', 'Outros endereços', 'E-mail', 'Origem'];
   const linhas = lista.map(c => {
     const [desc, rua, bairro, cid, uf, cep, fone] = c.end[0] || [];
     const outros = c.end.slice(1).map(e => [e[0], e[1], e[2], [e[3], e[4]].filter(Boolean).join('/'), e[5], e[6]].filter(Boolean).join(' · ')).join(' | ');
     return [c.c, c.n, c.m.join(' / '), c.f.map(nomeMarca).join(', '), c.p ? 'Sim' : '', c.s, c.v, c.d, c.ie,
-      [desc && c.end.length > 1 ? desc : '', rua, bairro].filter(Boolean).join(' · '), cid || '', uf || '', cep || '', fone || '', outros, c.e.join(', ')];
+      [desc && c.end.length > 1 ? desc : '', rua, bairro].filter(Boolean).join(' · '), cid || '', uf || '', cep || '', fone || '', outros, c.e.join(', '),
+      c.manual ? 'Cadastro manual' : 'Planilha'];
   });
-  const topo = [['Cadastro de clientes'], [`Filtros: ${textoFiltrosClientes()}`], [`${fmt(lista.length)} de ${fmt(CLI.lista.length)} clientes`], []];
+  const topo = [['Cadastro de clientes'], [`Filtros: ${textoFiltrosClientes()}`], [`${fmt(lista.length)} de ${fmt(todosClientes().length)} clientes`], []];
   const ws = XLSX.utils.aoa_to_sheet([...topo, cab, ...linhas]);
-  ws['!cols'] = [13, 38, 60, 30, 9, 8, 26, 26, 15, 46, 20, 5, 10, 16, 50, 34].map(wch => ({ wch }));
+  ws['!cols'] = [13, 38, 60, 30, 9, 8, 26, 26, 15, 46, 20, 5, 10, 16, 50, 34, 16].map(wch => ({ wch }));
   ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: topo.length, c: 0 }, e: { r: topo.length + linhas.length, c: cab.length - 1 } }) };
   formatarTabela(ws, { cab: topo.length });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Clientes');
   await gravarExcel(wb, `clientes_${diaISO(new Date())}.xlsx`);
   toast(`Exportados ${fmt(lista.length)} clientes`);
+}
+
+// ---------- cadastro manual ----------
+const UFS_BR = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
+const CAMPOS_MANUAL = ['nome', 'status', 'vendedor', 'docTipo', 'doc', 'ie', 'rua', 'num', 'bairro', 'cidade', 'uf', 'cep', 'ddd', 'tel', 'email', 'msg', 'marcas', 'prospecto'];
+const vendedoresClientes = () => [...new Set(todosClientes().map(c => c.v).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+function textoManual(c) {
+  const em = c.manual?.em?.toDate ? c.manual.em.toDate() : null;
+  return `Cadastrado à mão${c.manual?.por ? ' por ' + c.manual.por : ''}${em ? ' em ' + em.toLocaleDateString('pt-BR') : ''}${c.naPlanilha ? '. Este código também está na planilha: vale o cadastro manual.' : ''}`;
+}
+
+// Documento do Firestore -> cliente no mesmo formato dos que vêm da planilha.
+function clienteManual(cod, x) {
+  const r = x.raw || {};
+  const rua = [limpo(r.rua), limpo(r.num)].filter(Boolean).join(', ');
+  return {
+    c: cod, n: limpo(r.nome), s: limpo(r.status) || 'Ativo', v: limpo(r.vendedor),
+    d: r.doc ? formatarDoc(r.docTipo || 'CNJ', r.doc) : '', ie: limpo(r.ie),
+    e: String(r.email || '').split(/[;,\s]+/).filter(e => e.includes('@')),
+    m: String(r.msg || '').trim() ? [String(r.msg).replace(/\r/g, '').split('\n').map(limpo).filter(Boolean).join('\n')] : [],
+    p: !!r.prospecto, f: Array.isArray(r.marcas) ? r.marcas : [],
+    end: [['', rua, limpo(r.bairro), limpo(r.cidade), limpo(r.uf).toUpperCase(), formatarCep(r.cep), formatarFone(r.ddd, r.tel)]],
+    manual: { por: x.por || '', em: x.em || null }, raw: r,
+  };
+}
+
+function abrirFormCliente(cod) {
+  if (!podeAtualizar()) return;
+  const atual = cod ? CLI.manuais.find(c => c.c === cod) : null;
+  const r = atual?.raw || { status: 'Ativo', docTipo: 'CNJ', marcas: [] };
+  const v = k => esc(r[k] ?? '');
+  const campo = (rotulo, nome, extra = '', cls = '') => `<div class="${cls}"><label for="cf_${nome}">${rotulo}</label><input id="cf_${nome}" name="${nome}" value="${v(nome)}" ${extra}></div>`;
+  const marcas = Object.keys(MARCAS_CLIENTE).map(k => `<label class="cli-chk"><input type="checkbox" name="marca" value="${k}" ${r.marcas?.includes(k) ? 'checked' : ''}> ${esc(nomeMarca(k))}</label>`).join('');
+  abrirModal(`${cabecalho(atual ? 'pencil' : 'user-plus', atual ? 'Editar cliente' : 'Novo cliente')}
+  <form class="bd cli-form" id="cliForm" autocomplete="off">
+    <div class="cli-form-grade">
+      <div class="c2"><label for="cf_cod">Código do cliente *</label><input id="cf_cod" name="cod" required maxlength="20" placeholder="ex.: BRC0012345" value="${esc(cod || '')}" ${atual ? 'disabled' : ''}></div>
+      ${campo('Nome / razão social *', 'nome', 'required maxlength="150"', 'c4')}
+      <div class="c2"><label for="cf_status">Status</label><select id="cf_status" name="status">${['Ativo', 'Inativo'].map(x => `<option ${r.status === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <div class="c2"><label for="cf_docTipo">Documento</label><select id="cf_docTipo" name="docTipo"><option value="CNJ" ${r.docTipo !== 'CPF' ? 'selected' : ''}>CNPJ</option><option value="CPF" ${r.docTipo === 'CPF' ? 'selected' : ''}>CPF</option></select></div>
+      ${campo('Número', 'doc', 'maxlength="20" inputmode="numeric"', 'c2')}
+      ${campo('Inscrição estadual', 'ie', 'maxlength="20"', 'c2')}
+      ${campo('Vendedor', 'vendedor', 'maxlength="80" list="cf_vends"', 'c4')}
+      ${campo('Endereço (rua)', 'rua', 'maxlength="120"', 'c4')}
+      ${campo('Número', 'num', 'maxlength="20"', 'c1')}
+      ${campo('Bairro', 'bairro', 'maxlength="80"', 'c3')}
+      ${campo('Cidade', 'cidade', 'maxlength="80"', 'c3')}
+      <div class="c1"><label for="cf_uf">UF</label><select id="cf_uf" name="uf"><option value=""></option>${UFS_BR.map(u => `<option ${r.uf === u ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+      ${campo('CEP', 'cep', 'maxlength="9" inputmode="numeric"', 'c2')}
+      ${campo('DDD', 'ddd', 'maxlength="3" inputmode="numeric"', 'c1')}
+      ${campo('Telefone', 'tel', 'maxlength="20" inputmode="tel"', 'c2')}
+      ${campo('E-mail', 'email', 'maxlength="200" placeholder="separe vários com vírgula"', 'c4')}
+      <div class="c6"><label for="cf_msg">Particularidades</label><textarea id="cf_msg" name="msg" rows="4" maxlength="2000" placeholder="Horário de recebimento, agendamento, redespacho, lotes, laudo…">${v('msg')}</textarea></div>
+      <div class="c6"><label>Etiquetas</label><div class="cli-chks">${marcas}<label class="cli-chk"><input type="checkbox" name="prospecto" ${r.prospecto ? 'checked' : ''}> Prospecto</label></div></div>
+    </div>
+    <datalist id="cf_vends">${vendedoresClientes().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <div class="alertas-acoes"><button type="button" class="btn" data-close>Cancelar</button><button class="btn primary">${icone('save')}Salvar</button></div>
+  </form>`);
+  (atual ? $('#cf_nome') : $('#cf_cod')).focus();
+  $('#cliForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const codigo = atual ? cod : String(f.cod.value).toUpperCase().replace(/\s+/g, '');
+    if (!/^[A-Z0-9]{3,20}$/.test(codigo)) return toast('Código inválido: use só letras e números, ex.: BRC0012345.', true);
+    if (!atual && CLI.manuais.some(c => c.c === codigo)) return toast(`O cliente ${codigo} já foi cadastrado à mão. Use o lápis no cartão dele para editar.`, true);
+    if (!atual && CLI.lista.some(c => c.c === codigo)) return toast(`O cliente ${codigo} já está no cadastro da planilha.`, true);
+    const raw = {};
+    for (const k of CAMPOS_MANUAL) if (f[k] && k !== 'marcas' && k !== 'prospecto') raw[k] = String(f[k].value).trim();
+    raw.marcas = [...e.target.querySelectorAll('input[name=marca]:checked')].map(x => x.value);
+    raw.prospecto = f.prospecto.checked;
+    if (!raw.nome) return toast('Preencha o nome do cliente.', true);
+    const d = soDigitos(raw.doc);
+    if (d && !((raw.docTipo === 'CPF' && d.length === 11) || (raw.docTipo === 'CNJ' && d.length === 14)))
+      return toast(raw.docTipo === 'CPF' ? 'CPF precisa ter 11 números.' : 'CNPJ precisa ter 14 números.', true);
+    try {
+      await setDoc(doc(db, 'clientesManuais', codigo), { raw, por: SESSAO.perfil.nome, porUid: SESSAO.perfil.uid, em: serverTimestamp() });
+      fecharModal();
+      toast(atual ? `Cliente ${codigo} atualizado` : `Cliente ${codigo} cadastrado para todos os usuários`);
+      CLI.busca = codigo; CLI.so = ''; CLI.marcas = []; CLI.uf = ''; CLI.vend = '';
+      if (tabAtual === 'clientes') renderClientes();
+    } catch (err) { toast('Não foi possível salvar: ' + authMsg(err), true); }
+  });
+}
+
+async function excluirClienteManual(cod) {
+  if (!podeAtualizar()) return;
+  const c = CLI.manuais.find(x => x.c === cod);
+  if (!c || !confirm(`Excluir o cadastro manual de ${cod} (${c.n})?${c.naPlanilha ? '\n\nO cliente continua aparecendo com os dados da planilha.' : ''}`)) return;
+  try { await deleteDoc(doc(db, 'clientesManuais', cod)); toast(`Cadastro manual de ${cod} excluído`); }
+  catch (e) { toast('Não foi possível excluir: ' + authMsg(e), true); }
 }

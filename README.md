@@ -46,6 +46,7 @@ o sistema agrupa por cliente e junta os campos: endereço completo, DDD + telefo
 A coluna MENSAGEM vira o quadro de particularidades ("PROSPECTO" vira etiqueta) e as colunas AGENDACOM a ENTQUA (SIM/-) viram etiquetas.
 Fica em `clientes/atual` e `clientesCargas/{versao}/blocos/{i}`, como a carteira. Se a consulta vier cortada ("Conj Result Consulta muito grande"),
 dá para carregar vários arquivos de uma vez e o sistema junta.
+Clientes cadastrados à mão (botão Novo cliente) ficam em `clientesManuais/{codigo}`, não somem com uma carga nova e valem no lugar do mesmo código da planilha.
 
 ## Lembretes no Teams
 

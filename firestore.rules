@@ -74,6 +74,19 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Clientes cadastrados à mão na aba Clientes (o id é o código do cliente). Carteira e Administrador cadastram.
+    match /clientesManuais/{cod} {
+      allow read: if ativo();
+      allow create, update: if podeAtualizar() && cod.matches('^[A-Z0-9]{3,20}$')
+        && request.resource.data.keys().hasOnly(['raw', 'por', 'porUid', 'em'])
+        && request.resource.data.raw is map
+        && request.resource.data.raw.keys().hasOnly(['nome', 'status', 'vendedor', 'docTipo', 'doc', 'ie', 'rua', 'num', 'bairro',
+             'cidade', 'uf', 'cep', 'ddd', 'tel', 'email', 'msg', 'marcas', 'prospecto'])
+        && request.resource.data.raw.nome is string && request.resource.data.raw.nome.size() > 0 && request.resource.data.raw.nome.size() <= 150
+        && (!('msg' in request.resource.data.raw) || (request.resource.data.raw.msg is string && request.resource.data.raw.msg.size() <= 2000));
+      allow delete: if podeAtualizar();
+    }
+
     // Pedidos em análise: um retrato por dia (analise/{dia}) e o resumo usado no histórico (analiseDias/{dia}).
     match /analise/{dia} {
       allow read: if ativo();
