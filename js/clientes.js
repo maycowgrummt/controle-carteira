@@ -1,11 +1,14 @@
 /* Aba Clientes: cadastro de clientes do PeopleSoft (Enderecos e Notas Cli.) com as particularidades de cada um.
  *
  * clientes/atual                      quem carregou, quando, arquivos e qual versão vale
- * clientesCargas/{versao}/blocos/{i}  clientes em JSON, já agrupados e com os campos juntados
+ * clientesCargas/{versao}/blocos/{i}  clientes em JSON compactado (gzip), já agrupados e com os campos juntados
+ *                                     (~47 mil clientes: 15 MB em texto, ~4 MB compactado). Cada navegador guarda uma
+ *                                     cópia (IndexedDB) e só baixa de novo quando sai uma versão nova.
  *
  * clientesManuais/{codigo}           clientes cadastrados à mão no sistema (não somem quando carregam outra planilha)
  *
  * Cada linha da planilha é um endereço do cliente; aqui viram um cliente com a lista de endereços.
+ * Linhas com "Inativo" em qualquer coluna são ignoradas.
  * Cliente cadastrado à mão com o mesmo código de um da planilha aparece no lugar dele.
  * Os blocos só são baixados quando alguém abre a aba.
  */
@@ -62,7 +65,7 @@ const formatarCep = c => { const d = soDigitos(c); return d ? (d.length <= 8 ? d
 
 // Lê as abas que têm o cadastro. Devolve { clientes, linhas, cortado } ou null se não for essa planilha.
 function lerClientes(wb) {
-  const mapa = new Map(); let linhas = 0, cortado = false, achou = false;
+  const mapa = new Map(); let linhas = 0, inativos = 0, cortado = false, achou = false;
   for (const nomeAba of wb.SheetNames) {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[nomeAba], { header: 1, defval: '', raw: false, blankrows: false });
     const h = rows.slice(0, 6).findIndex(r => r.map(limpo).includes('Cliente') && r.map(limpo).includes('MENSAGEM'));
@@ -83,6 +86,7 @@ function lerClientes(wb) {
     for (const r of rows.slice(h + 1)) {
       const cod = v(r, C.cod).toUpperCase();
       if (!cod) continue;
+      if (r.some(x => typeof x === 'string' && x.length < 12 && /^\s*inativo\s*$/i.test(x))) { inativos++; continue; }
       linhas++;
       let c = mapa.get(cod);
       if (!c) mapa.set(cod, c = { c: cod, n: '', s: '', v: '', d: '', ie: '', e: [], m: [], p: false, f: [], end: [] });
@@ -96,13 +100,13 @@ function lerClientes(wb) {
       if (norm(msg) === 'PROSPECTO') c.p = true;
       else if (msg && !c.m.includes(msg)) c.m.push(msg);
       for (const [n, i] of colMarcas) if (norm(r[i]) === 'SIM' && !c.f.includes(n)) c.f.push(n);
-      const rua = [v(r, C.rua), vazioPS(v(r, C.num))].filter(Boolean).join(', ');
+      const rua = [v(r, C.rua).replace(/[\s,;-]+$/, ''), vazioPS(v(r, C.num))].filter(Boolean).join(', ');
       const end = [v(r, C.desc), rua, v(r, C.bairro), v(r, C.cidade), v(r, C.uf).toUpperCase(), formatarCep(v(r, C.cep)), formatarFone(v(r, C.pref), v(r, C.tel))];
       if (!c.end.some(x => x.join('|') === end.join('|'))) c.end.push(end);
     }
   }
   if (!achou) return null;
-  return { clientes: [...mapa.values()], linhas, cortado };
+  return { clientes: [...mapa.values()], linhas, inativos, cortado };
 }
 
 // Ordem alfabética sem o CNPJ/CPF que alguns nomes trazem na frente (ex.: "11.838.830 ZULEICA…")
@@ -126,21 +130,20 @@ function juntarClientes(lidos) {
 async function salvarClientes(lidos) {
   const lista = juntarClientes(lidos);
   if (!lista.length) throw new Error('A planilha de clientes não tem nenhum cliente.');
-  const blocos = []; let atual = [], tam = 0;
-  for (const c of lista) {
-    const t = JSON.stringify(c).length + 1;
-    if (tam + t > MAX_BLOCO && atual.length) { blocos.push(atual); atual = []; tam = 0; }
-    atual.push(c); tam += t;
-  }
-  if (atual.length) blocos.push(atual);
+  ocupado(true, 'Compactando o cadastro de clientes…');
+  const gz = await compactar(JSON.stringify(lista));
+  const blocos = [];
+  for (let i = 0; i < gz.length; i += BLOCO_GZ) blocos.push(gz.subarray(i, i + BLOCO_GZ));
   const versao = Date.now().toString(36), anterior = CLI.info?.versao;
   for (let i = 0; i < blocos.length; i++) {
     ocupado(true, `Enviando o cadastro de clientes… bloco ${i + 1} de ${blocos.length}`);
-    await setDoc(doc(db, 'clientesCargas', versao, 'blocos', String(i).padStart(3, '0')), { i, dados: JSON.stringify(blocos[i]) });
+    await setDoc(doc(db, 'clientesCargas', versao, 'blocos', String(i).padStart(3, '0')), { i, gz: Bytes.fromUint8Array(blocos[i]) });
   }
+  guardarCache({ versao, gz }).catch(() => {});
   CLI.lista = lista; CLI.versao = versao;   // quem carregou já tem os dados e não baixa de novo
   await setDoc(doc(db, 'clientes', 'atual'), {
-    versao, nBlocos: blocos.length, total: lista.length,
+    versao, nBlocos: blocos.length, total: lista.length, formato: 'gzip',
+    inativos: lidos.reduce((s, l) => s + l.inativos, 0),
     arquivos: lidos.map(l => l.nome), cortado: lidos.some(l => l.cortado),
     por: SESSAO.perfil.nome, porUid: SESSAO.perfil.uid, em: serverTimestamp(),
   });
@@ -185,13 +188,46 @@ async function baixarClientes() {
   if (CLI.baixando) return;
   CLI.baixando = true; renderClientes();
   try {
-    const snap = await getDocs(collection(db, 'clientesCargas', v, 'blocos'));
-    const blocos = snap.docs.map(d => d.data()).sort((a, b) => a.i - b.i);
-    CLI.lista = blocos.flatMap(b => JSON.parse(b.dados));
+    const cache = await lerCache().catch(() => null);
+    if (cache?.versao === v) {
+      CLI.lista = JSON.parse(await descompactar(cache.gz));
+    } else {
+      const snap = await getDocs(collection(db, 'clientesCargas', v, 'blocos'));
+      const blocos = snap.docs.map(d => d.data()).sort((a, b) => a.i - b.i);
+      if (blocos[0]?.gz) {
+        const partes = blocos.map(b => b.gz.toUint8Array());
+        const gz = new Uint8Array(partes.reduce((s, p) => s + p.length, 0));
+        let pos = 0; for (const p of partes) { gz.set(p, pos); pos += p.length; }
+        CLI.lista = JSON.parse(await descompactar(gz));
+        guardarCache({ versao: v, gz }).catch(() => {});
+      } else CLI.lista = blocos.flatMap(b => JSON.parse(b.dados));   // formato antigo, sem compactar
+    }
     CLI.versao = v;
   } catch (e) { console.error(e); toast('Erro ao baixar o cadastro de clientes: ' + authMsg(e), true); }
   finally { CLI.baixando = false; }
   if (tabAtual === 'clientes') renderClientes();
+}
+
+// ---------- compactação e cópia local ----------
+const BLOCO_GZ = 700000;   // bytes por documento (o Firestore aceita até ~1 MB; fica folga)
+const fluxo = (dados, t) => new Response(new Blob([dados]).stream().pipeThrough(t));
+const compactar = async texto => new Uint8Array(await fluxo(texto, new CompressionStream('gzip')).arrayBuffer());
+const descompactar = gz => fluxo(gz, new DecompressionStream('gzip')).text();
+// IndexedDB "carteira-cache", guarda só a última versão do cadastro de clientes
+function bancoCache() {
+  return new Promise((ok, erro) => {
+    const r = indexedDB.open('carteira-cache', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('dados');
+    r.onsuccess = () => ok(r.result); r.onerror = () => erro(r.error);
+  });
+}
+async function lerCache() {
+  const b = await bancoCache();
+  return new Promise((ok, erro) => { const q = b.transaction('dados').objectStore('dados').get('clientes'); q.onsuccess = () => ok(q.result); q.onerror = () => erro(q.error); });
+}
+async function guardarCache(x) {
+  const b = await bancoCache();
+  return new Promise((ok, erro) => { const t = b.transaction('dados', 'readwrite'); t.objectStore('dados').put(x, 'clientes'); t.oncomplete = ok; t.onerror = () => erro(t.error); });
 }
 
 // ---------- tela ----------

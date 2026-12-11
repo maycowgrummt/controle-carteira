@@ -41,10 +41,10 @@ Aba que compara os pedidos com StatusWMS = Analise na PS × WMS e na planilha "L
 
 ## Clientes
 
-Aba com o cadastro de clientes do PeopleSoft (consulta Enderecos e Notas Cli., arquivo .xls). Cada linha da planilha é um endereço;
+Aba com o cadastro de clientes do PeopleSoft (consulta Enderecos e Notas Cli., .xls ou .xlsx). Linhas com "Inativo" são ignoradas. Cada linha da planilha é um endereço;
 o sistema agrupa por cliente e junta os campos: endereço completo, DDD + telefone, CNPJ/CPF formatado.
 A coluna MENSAGEM vira o quadro de particularidades ("PROSPECTO" vira etiqueta) e as colunas AGENDACOM a ENTQUA (SIM/-) viram etiquetas.
-Fica em `clientes/atual` e `clientesCargas/{versao}/blocos/{i}`, como a carteira. Se a consulta vier cortada ("Conj Result Consulta muito grande"),
+Fica em `clientes/atual` e `clientesCargas/{versao}/blocos/{i}`, compactado em gzip (~47 mil clientes: ~4 MB em 6 blocos). Cada navegador guarda uma cópia no IndexedDB e só baixa de novo quando muda a versão. Se a consulta vier cortada ("Conj Result Consulta muito grande"),
 dá para carregar vários arquivos de uma vez e o sistema junta.
 Clientes cadastrados à mão (botão Novo cliente) ficam em `clientesManuais/{codigo}`, não somem com uma carga nova e valem no lugar do mesmo código da planilha.
 

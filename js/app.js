@@ -98,8 +98,9 @@ document.querySelectorAll('[data-acao="tema"]').forEach(b => {
 aplicarTema(temaAtual(), false);
 
 // ===================== LEITURA DOS ARQUIVOS =====================
+// dense e sem HTML/estilos: gasta bem menos memória (o cadastro de clientes tem ~100 mil linhas)
 function lerPlanilha(file) {
-  return file.arrayBuffer().then(buf => XLSX.read(buf, { type: 'array', cellDates: true }));
+  return file.arrayBuffer().then(buf => XLSX.read(buf, { type: 'array', cellDates: true, dense: true, cellHTML: false, cellStyles: false }));
 }
 function acharAba(wb, colunasObrig) {
   for (const nome of wb.SheetNames) {
@@ -144,17 +145,22 @@ async function receberArquivos(files) {
   BI_LIDO = null; CLIENTES_LIDOS = [];
   for (const f of files) {
     try {
+      ocupado(true, `Lendo ${f.name}…`);
+      await new Promise(r => setTimeout(r, 60));   // deixa o aviso aparecer antes de a leitura travar a tela
       const tipo = await carregarArquivo(f);
       if (tipo === 'bi') bi = BI_LIDO; else if (tipo !== 'clientes') leuCarteira = true;
     } catch (e) { st.textContent = e.message; toast(e.message, true); }
   }
+  ocupado(false);
   // cadastro de clientes (aba Clientes): não mexe na carteira
   if (CLIENTES_LIDOS.length) {
     const lidos = CLIENTES_LIDOS; CLIENTES_LIDOS = [];
     try {
       ocupado(true, 'Enviando o cadastro de clientes…');
       const n = await salvarClientes(lidos);
-      toast(`Cadastro de clientes atualizado: ${fmt(n)} clientes` + (lidos.some(l => l.cortado) ? '. Atenção: a planilha veio cortada pelo PeopleSoft.' : ''), lidos.some(l => l.cortado));
+      const inativos = lidos.reduce((s, l) => s + l.inativos, 0);
+      toast(`Cadastro de clientes atualizado: ${fmt(n)} clientes ativos` + (inativos ? ` (${fmt(inativos)} linhas inativas ignoradas)` : '')
+        + (lidos.some(l => l.cortado) ? '. Atenção: a planilha veio cortada pelo PeopleSoft.' : ''), lidos.some(l => l.cortado));
       if (!$('#app').hidden) trocarAba('clientes');
     } catch (e) { console.error(e); toast('Não foi possível salvar o cadastro de clientes: ' + authMsg(e), true); }
     finally { ocupado(false); }
