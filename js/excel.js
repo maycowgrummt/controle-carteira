@@ -79,7 +79,10 @@ function xlDestaque(col, v) {
   if (/^Em análise (na|no) /.test(col)) return t === 'Sim' ? xlTom('verde') : { font: xlFonte({ color: { rgb: XL.cinza } }) };
   if (col === 'Em análise em') return t === 'PS × WMS e BI' ? xlTom('verde', false) : t === 'Só BI' ? xlTom('teal', false) : xlTom('azul', false);
   if (col === 'Entrou hoje' && t === 'Sim') return xlTom('ambar');
-  if (col === 'Pedido') return { font: xlFonte({ bold: true }) };
+  if (col === 'Pedido' || col === 'Cliente') return { font: xlFonte({ bold: true }) };
+  if (col === 'Particularidades') return xlTom('ambar', false);
+  if (col === 'Marcações') return xlTom('azul', false);
+  if (col === 'Prospecto' && t === 'Sim') return xlTom('cinza', false);
   return null;
 }
 

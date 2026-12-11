@@ -63,6 +63,17 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Cadastro de clientes (aba Clientes): clientes/atual aponta a versão; os clientes ficam em blocos, como a carteira.
+    match /clientes/{d} {
+      allow read: if ativo();
+      allow write: if podeAtualizar() && d == 'atual';
+    }
+    match /clientesCargas/{versao}/blocos/{b} {
+      allow read: if ativo();
+      allow create, delete: if podeAtualizar();
+      allow update: if false;
+    }
+
     // Pedidos em análise: um retrato por dia (analise/{dia}) e o resumo usado no histórico (analiseDias/{dia}).
     match /analise/{dia} {
       allow read: if ativo();

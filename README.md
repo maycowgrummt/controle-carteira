@@ -39,6 +39,14 @@ Aba que compara os pedidos com StatusWMS = Analise na PS × WMS e na planilha "L
 - Fila de estoque (informativa): o Qtde_Status_DISPO de cada produto é dividido entre todas as linhas abertas por DataEntrega, da mais antiga para a mais nova. A linha que fica sem estoque aparece como "sem estoque na fila". Não muda a regra de agotado.
 - Motivo do atraso pela PS × WMS: agotado com ou sem parcial (Qtde_Status_DISPO − Backorder < 0 ou Qtde_Status_DISPO ≤ 10, e SHIP_PARTIAL_FLAG), retenção, agenda sem cita, indústria, paletizado e a anotação da Coluna1.
 
+## Clientes
+
+Aba com o cadastro de clientes do PeopleSoft (consulta Enderecos e Notas Cli., arquivo .xls). Cada linha da planilha é um endereço;
+o sistema agrupa por cliente e junta os campos: endereço completo, DDD + telefone, CNPJ/CPF formatado.
+A coluna MENSAGEM vira o quadro de particularidades ("PROSPECTO" vira etiqueta) e as colunas AGENDACOM a ENTQUA (SIM/-) viram etiquetas.
+Fica em `clientes/atual` e `clientesCargas/{versao}/blocos/{i}`, como a carteira. Se a consulta vier cortada ("Conj Result Consulta muito grande"),
+dá para carregar vários arquivos de uma vez e o sistema junta.
+
 ## Lembretes no Teams
 
 A cada 2 horas, em dias úteis das 8h às 18h, um cartão com os pedidos atrasados e em análise vai para um chat do Teams.
@@ -57,6 +65,8 @@ js/firebase.js      carrega o Firebase e deixa as funções para os outros scrip
 js/nuvem.js         envio e leitura da carteira no Firestore
 js/app.js           leitura das planilhas, regras, filtros, tabelas e exportação
 js/analise.js       aba Pedidos em análise (PS × WMS × BI e histórico diário)
+js/clientes.js      aba Clientes (cadastro com particularidades)
+js/alertas.js       lembretes no Teams (cartão e configuração)
 js/excel.js         formatação dos Excel exportados (cores, destaques, números)
 js/auth.js          login, primeiro acesso e cadastro de usuários
 lib/                SheetJS (leitura de Excel), xlsx-js-style (Excel com cores) e ícones Lucide
@@ -65,6 +75,7 @@ firestore.rules     regras de segurança do banco (publicar no console do Fireba
 docs/               guia de configuração do Firebase
 planilhas/          cópias locais das planilhas; não vão para o GitHub
 pedidos análise/    exemplos da PS × WMS e do BI (Linhas Pedido); não vão para o GitHub
+cadastro clientes/  planilha de cadastro de clientes; não vai para o GitHub
 ```
 
 O site é estático: não tem build nem servidor próprio. Para publicar uma alteração basta enviar para o GitHub (`git push`); o GitHub Pages atualiza o site em um ou dois minutos.
