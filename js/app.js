@@ -126,6 +126,8 @@ async function carregarArquivo(file) {
   }
   const bi = lerBI(wb);   // js/analise.js
   if (bi) { BI_LIDO = { ...bi, nome: file.name }; return 'bi'; }
+  const est = lerEstoque(wb);    // js/estoque.js
+  if (est) { ESTOQUE_LIDO = { ...est, nome: file.name }; return 'estoque'; }
   const cli = lerClientes(wb);   // js/clientes.js
   if (cli) { CLIENTES_LIDOS.push({ ...cli, nome: file.name }); return 'clientes'; }
   throw new Error(`"${file.name}" não parece nenhuma das planilhas esperadas.`);
@@ -142,16 +144,27 @@ async function receberArquivos(files) {
   if (!podeAtualizar()) { toast('Seu perfil é só de consulta: quem carrega as planilhas é o perfil Carteira ou Administrador.', true); return; }
   const antes = { PEDIDOS_RAW, AGENDA, NOME_PED, NOME_AG };
   let leuCarteira = false, bi = null, carteiraNova = false;
-  BI_LIDO = null; CLIENTES_LIDOS = [];
+  BI_LIDO = null; CLIENTES_LIDOS = []; ESTOQUE_LIDO = null;
   for (const f of files) {
     try {
       ocupado(true, `Lendo ${f.name}…`);
       await new Promise(r => setTimeout(r, 60));   // deixa o aviso aparecer antes de a leitura travar a tela
       const tipo = await carregarArquivo(f);
-      if (tipo === 'bi') bi = BI_LIDO; else if (tipo !== 'clientes') leuCarteira = true;
+      if (tipo === 'bi') bi = BI_LIDO; else if (tipo !== 'clientes' && tipo !== 'estoque') leuCarteira = true;
     } catch (e) { st.textContent = e.message; toast(e.message, true); }
   }
   ocupado(false);
+  // estoque do WMS (aba Controle de estoque): não mexe na carteira
+  if (ESTOQUE_LIDO) {
+    const lido = ESTOQUE_LIDO; ESTOQUE_LIDO = null;
+    try {
+      ocupado(true, 'Salvando o estoque do WMS…');
+      const r = await salvarEstoque(lido);
+      toast(`Estoque do WMS de ${brData(r.dia)} carregado: ${fmt(r.n)} itens`);
+      if (!$('#app').hidden) trocarAba('estoque');
+    } catch (e) { console.error(e); toast('Não foi possível salvar o estoque: ' + authMsg(e), true); }
+    finally { ocupado(false); }
+  }
   // cadastro de clientes (aba Clientes): não mexe na carteira
   if (CLIENTES_LIDOS.length) {
     const lidos = CLIENTES_LIDOS; CLIENTES_LIDOS = [];
@@ -405,7 +418,7 @@ function render(manterRolagem = false) {
   const pos = antes ? [antes.scrollTop, antes.scrollLeft] : null;
   aplicarFiltros();
   renderKpis();
-  ({ resumo: renderResumo, agotados: renderAgotados, m3: renderM3, pedidos: renderPedidos, analise: renderAnalise, clientes: baixarClientes })[tabAtual]();
+  ({ resumo: renderResumo, agotados: renderAgotados, m3: renderM3, pedidos: renderPedidos, analise: renderAnalise, clientes: baixarClientes, estoque: renderEstoque })[tabAtual]();
   const depois = pos && document.querySelector(sel);
   if (depois) [depois.scrollTop, depois.scrollLeft] = pos;
   ajustarAltura();
@@ -600,7 +613,7 @@ function trocarAba(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('.tab').forEach(s => s.hidden = s.id !== 'tab-' + t);
   // as abas Pedidos em análise e Clientes têm números e filtros próprios
-  $('#kpis').hidden = $('.toolbar').hidden = t === 'analise' || t === 'clientes';
+  $('#kpis').hidden = $('.toolbar').hidden = ['analise', 'clientes', 'estoque'].includes(t);
   render();
 }
 
@@ -636,6 +649,7 @@ function filtrosAtivos() {
 async function exportar() {
   if (tabAtual === 'analise') return exportarAnalise();
   if (tabAtual === 'clientes') return exportarClientes();
+  if (tabAtual === 'estoque') return exportarEstoque();
   const linhas = linhasParaExportar();
   if (!linhas.length) return toast('Nenhum pedido com os filtros atuais.', true);
   const peds = ordenarPedidos(agruparPedidos(linhas));

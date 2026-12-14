@@ -84,6 +84,9 @@ function xlDestaque(col, v) {
   if (col === 'Marcações') return xlTom('azul', false);
   if (col === 'Prospecto' && t === 'Sim') return xlTom('cinza', false);
   if (col === 'Origem' && t === 'Cadastro manual') return xlTom('roxo', false);
+  if (col === 'Situação do pedido') return t === 'Pode cumprir' ? xlTom('verde') : t === 'Cumpre em parte' ? xlTom('ambar') : t === 'Sem estoque' ? xlTom('vermelho') : null;
+  if (col === 'Situação do item') return t === 'Estoque cobre' ? xlTom('verde', false) : /^Faltam/.test(t) ? xlTom('vermelho', false) : null;
+  if (col === 'Entrada (produção)') return xlTom('verde', false);
   if (col === 'Origem' && t === 'Planilha + edição') return xlTom('teal', false);
   return null;
 }

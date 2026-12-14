@@ -511,3 +511,17 @@ table.users .avatar{margin-right:8px;width:26px;height:26px;font-size:10px;box-s
 .cli-msg-ro{margin-bottom:6px}
 .cli-form-sec{font-weight:800;font-size:13px;color:var(--texto);border-top:1px solid var(--borda);padding-top:12px;margin-top:2px}
 .cli-form-sec small{font-weight:500;color:var(--texto-3)}
+
+/* ---------- aba Controle de estoque ---------- */
+.est-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:0 0 4px}
+.est-card{--c:var(--marca);display:flex;gap:10px;align-items:flex-start;text-align:left;padding:12px 14px;border-radius:var(--raio);border:1px solid var(--borda);border-top:3px solid var(--c);background:var(--superficie);box-shadow:var(--sombra);cursor:pointer;font:inherit;color:var(--texto-2)}
+.est-card:hover{border-color:var(--c)}
+.est-card.on{background:color-mix(in srgb,var(--c) 9%,var(--superficie));border-color:var(--c)}
+.est-card>.lucide{color:var(--c);width:20px;height:20px;flex:none;margin-top:3px}
+.est-card b{display:block;font-size:22px;font-weight:800;color:var(--texto);line-height:1.1}
+.est-card small{display:block;font-size:11.5px;color:var(--texto-3);margin-top:2px}
+.est-tab td{vertical-align:top}
+.est-tab tr.est-pri td{border-top:2px solid var(--borda-forte)}
+.est-tab tr.est-ok td:not([rowspan]){background:color-mix(in srgb,var(--st-agok) 6%,transparent)}
+.est-ent .lucide{width:12px;height:12px;margin-right:3px;vertical-align:-1px}
+.est-rolagem-ent{max-height:420px}

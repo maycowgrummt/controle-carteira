@@ -91,6 +91,12 @@ service cloud.firestore {
       allow delete: if podeAtualizar();
     }
 
+    // Controle de estoque: planilha de estoque do WMS de cada dia (estoque/{AAAA-MM-DD}).
+    match /estoque/{dia} {
+      allow read: if ativo();
+      allow write: if podeAtualizar() && diaValido(dia);
+    }
+
     // Pedidos em análise: um retrato por dia (analise/{dia}) e o resumo usado no histórico (analiseDias/{dia}).
     match /analise/{dia} {
       allow read: if ativo();
